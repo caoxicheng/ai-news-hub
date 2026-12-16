@@ -1,0 +1,39 @@
+# 本地开发工具与系统文件
+.idea/
+.vscode/
+.codegraph/
+.DS_Store
+
+# 本地配置和凭据，保留无密钥的示例
+.env
+.env.*
+!.env.example
+.envrc
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Python 环境、缓存和测试报告
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# 运行时数据和本地备份
+*.log
+backend/uploads/
+*.sql.gz
+*.dump
+dump.rdb
+appendonlydir/
+
+# 前端依赖和构建产物
+node_modules/
+frontend/dist/
+frontend/coverage/
