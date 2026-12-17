@@ -38,8 +38,13 @@ services:
     restart: unless-stopped
     environment:
       AI_NEWS_DEBUG: "false"
+      AI_NEWS_LOGIN_IP_LIMIT: "${AI_NEWS_LOGIN_IP_LIMIT:-30}"
+      AI_NEWS_LOGIN_ACCOUNT_LIMIT: "${AI_NEWS_LOGIN_ACCOUNT_LIMIT:-10}"
+      AI_NEWS_REGISTER_LIMIT: "${AI_NEWS_REGISTER_LIMIT:-10}"
       AI_NEWS_COOKIE_SECURE: "true"
-      AI_NEWS_TRUSTED_ORIGINS: '["https://${SITE_DOMAIN:?缺少站点域名}"]'
+      AI_NEWS_COOKIE_SAMESITE: ${AI_NEWS_COOKIE_SAMESITE:-lax}
+      AI_NEWS_CORS_ENABLED: "${AI_NEWS_CORS_ENABLED:-false}"
+      AI_NEWS_TRUSTED_ORIGINS: '${AI_NEWS_TRUSTED_ORIGINS:-["https://${SITE_DOMAIN:?缺少站点域名}"]}'
       AI_NEWS_JWT_SECRET: ${PROD_JWT_SECRET:?缺少生产 JWT 签名密钥}
       AI_NEWS_MYSQL_HOST: mysql
       AI_NEWS_MYSQL_PORT: "3306"
@@ -71,7 +76,8 @@ services:
       - "443:443"
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN:?缺少站点域名}
-      NGINX_ENVSUBST_FILTER: "^SITE_DOMAIN"
+      BACKEND_UPSTREAM: ${BACKEND_UPSTREAM:-http://backend:8000}
+      NGINX_ENVSUBST_FILTER: "^(SITE_DOMAIN|BACKEND_UPSTREAM)"
     volumes:
       - ./deploy/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
       - type: bind

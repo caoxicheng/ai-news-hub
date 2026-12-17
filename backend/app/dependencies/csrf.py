@@ -1,4 +1,4 @@
-"""同源 H5 的 Cookie 写操作保护。"""
+"""H5 的 Cookie 写操作保护，同源和跨域共用可信来源配置。"""
 
 from fastapi import Request
 

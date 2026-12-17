@@ -24,6 +24,10 @@ HTTP_ERRORS = {
 }
 
 FIELD_MESSAGES = {
+    "weak_password": "请更换常见或重复的弱密码",
+    "too_short": "长度不足",
+    "too_long": "长度超出限制",
+    "string_pattern_mismatch": "格式不符合要求",
     "missing": "缺少必填字段",
     "extra_forbidden": "不允许提交此字段",
     "bool_type": "请提供布尔值",

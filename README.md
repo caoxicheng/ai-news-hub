@@ -2,7 +2,39 @@
 
 面向 H5 的新闻阅读练习项目。游客可以浏览本地模拟新闻，登录后可以收藏、管理历史、阅读站内通知和设置个人偏好。
 
-**后端骨架 0.1.0** 提供应用存活检查、MySQL 和 Redis 异步连接检查。首版 Alembic 迁移已覆盖 7 张业务表。29 个业务接口和 298 个业务测试场景待实现。AI 问答安排在第二阶段。
+**后端 0.1.0** 已提供用户注册、登录、令牌刷新、退出登录、应用存活检查、MySQL 和 Redis 异步连接检查。首版 Alembic 迁移已覆盖 7 张业务表。其余 25 个业务接口待实现。AI 问答安排在第二阶段。
+
+## 用户注册
+
+启动 MySQL、Redis 和后端，确认迁移到最新版本。打开 [Swagger](http://127.0.0.1:8000/docs)，选择 `POST /api/v1/auth/register`，只提交 `username` 和 `password`。用户名为 4～20 位 ASCII 字母、数字、下划线，密码为 15～128 个字符。请使用独立的测试密码。Swagger 的成功请求会在当前库创建真实账号。
+
+成功返回 HTTP 201、业务码 0 和基础用户信息，不自动登录。重复用户名返回 409/20001，校验失败返回 422/40001。每个来源 IP 默认 60 秒内允许 10 次注册请求，含参数校验失败的请求。可用 `AI_NEWS_REGISTER_LIMIT` 调整。超过限制返回 429/40004 和 Retry-After 秒数，Redis 不可用时返回 503。
+
+按调用顺序阅读 [路由](backend/app/api/auth.py)、[输入输出模型](backend/app/schemas/auth.py)、[注册事务](backend/app/services/registration.py)和[数据库操作](backend/app/repositories/users.py)。数据库的用户名唯一索引处理并发重名，用户、默认设置和欢迎消息在同一事务提交。
+
+在 backend 目录运行 `uv run python -m pytest tests/mysql_registration.py -q` 可用 Docker 临时启动 MySQL 和 Redis，在独立测试库执行迁移，覆盖正常注册、并发重名、三表回滚、登录、限流和会话清理。测试结束后回收容器。
+
+## 用户登录
+
+使用已注册的测试账号向 `POST /api/v1/auth/login` 提交 JSON，字段为 `username` 和 `password`。用户名忽略大小写，密码保留首尾空格。浏览器自动发送 Origin，前端需设置 `X-CSRF-Protection: 1`。用 API 客户端测试时需同时指定这两个头，例如 `Origin: http://localhost:5173`。默认配置下，从 8000 端口的 Swagger 直接登录会返回 403。
+
+[登录服务](backend/app/services/login.py) 验证密码后建立独立 Redis 会话，准备令牌，再核对账号状态和认证版本并更新最近登录时间。成功返回 HTTP 200，Access Token 最长有效 30 分钟，后续请求使用 `Authorization: Bearer <access_token>`。刷新令牌仅通过 HttpOnly Cookie 下发，会话期限 7 天。
+
+## 刷新令牌
+
+在同一浏览器、同一 API 主机登录后，调用 `POST /api/v1/auth/refresh`。无需请求体或有效的 Access Token。浏览器发送 `refresh_token` Cookie 和 Origin，前端设置 `X-CSRF-Protection: 1`，跨域请求开启凭证。使用本地 Swagger 时需将其来源加入可信列表，确认浏览器已保存并发送 Cookie。
+
+[刷新服务](backend/app/services/refresh.py) 核对 Redis 会话与 MySQL 账号状态、认证版本，再原子轮换刷新凭证。成功后用响应中的 `data.access_token` 替换内存中的令牌，浏览器负责更新 Cookie。会话仍在首次登录后第七天到期。
+
+同一会话只发起一次刷新，其他并发请求等待此次结果。重复提交已使用的刷新凭证会撤销该会话。缺失、失效或版本不匹配返回 400/10003，禁用账号返回 403/10005。503 表示服务暂时不可用。
+
+账号不存在、密码错误和账号禁用统一返回 400/10006。通过参数校验的登录请求按 IP 和小写用户名分别计数，成功也计入。每 60 秒默认每个 IP 最多 30 次、每个账号最多 10 次，可分别配置 `AI_NEWS_LOGIN_IP_LIMIT` 和 `AI_NEWS_LOGIN_ACCOUNT_LIMIT`。超限返回 429 和 Retry-After，Redis 不可用返回 503。
+
+## 退出登录
+
+调用 `POST /api/v1/auth/logout`，沿用刷新的 Cookie、可信 Origin 和 `X-CSRF-Protection: 1`。无需请求体或有效的 Access Token。后端按刷新凭证撤销对应的 Redis 会话，再清除同路径 Cookie，其他会话继续有效。重复退出返回 HTTP 200、业务码 0 和 `data: null`。
+
+前端退出时清除内存中的 Access Token，停止自动刷新。若返回 503/50001，后端未确认撤销，保留 Cookie 供重试。没有 Cookie 时接口仍返回成功，但无法仅凭 Authorization 定位并撤销会话。
 
 ## 本地 MySQL 与 Redis
 
@@ -54,7 +86,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 [Redis 客户端](backend/app/db/redis.py) 由应用启动时创建，首次执行命令时连接。每个进程共用一个客户端及其连接池，最多 20 个连接。请求通过 `Depends(get_redis)` 取得客户端，应用退出时统一关闭。开发默认连接 `127.0.0.1:6380`，生产编排通过 `AI_NEWS_REDIS_HOST` 和 `AI_NEWS_REDIS_PORT` 切换到 `redis:6379`。
 
-后续新闻缓存会在写入时设置过期时间。公共缓存不可用时可回源 MySQL，登录会话无法核验时返回 503。两类业务逻辑尚未实现。
+后续新闻缓存会在写入时设置过期时间。公共缓存不可用时可回源 MySQL，登录会话无法核验时返回 503。新闻缓存尚未实现。
 
 ### 阅读 ORM 模型
 
@@ -93,7 +125,7 @@ uv run alembic check
 
 登录时使用 `await verify_password(password, user.password_hash)`，不要裁剪空格或重新生成哈希做字符串比较。密码不匹配或编码损坏时返回 `False`。密码与哈希均不应写入日志或响应。
 
-密码计算在工作线程中执行，当前每次使用 64 MiB，每个应用进程最多同时执行两次。上线前结合目标机器的内存与响应时间复测。新密码长度、常见弱密码检查和登录限流将在业务接口中实现。
+密码计算在工作线程中执行，当前每次使用 64 MiB，每个应用进程最多同时执行两次。注册时已校验长度并过滤部分常见弱密码、重复模式和连续序列。当前只有小型本地拒绝列表，上线前需扩充并结合目标机器的内存与响应时间复测。
 
 在 backend 目录执行 `uv run python -m pytest tests/test_passwords.py -q`，无需启动数据库。
 
@@ -107,7 +139,7 @@ JWT 内容可读，不放入密码、密码哈希、手机号或刷新令牌。�
 
 ### 路由认证依赖
 
-[认证依赖](backend/app/dependencies/auth.py) 按 JWT、Redis 会话、MySQL 账号状态和认证版本的顺序核对身份。通过后只向路由提供 `AuthenticatedUser.id`。登录、刷新、退出与业务路由仍待实现。
+[认证依赖](backend/app/dependencies/auth.py) 按 JWT、Redis 会话、MySQL 账号状态和认证版本的顺序核对身份。通过后只向路由提供 `AuthenticatedUser.id`。
 
 | 路由场景 | 参数声明 | 未提交 Authorization |
 |---|---|---|
@@ -125,7 +157,7 @@ JWT 内容可读，不放入密码、密码哈希、手机号或刷新令牌。�
 
 [Cookie 工具](backend/app/api/refresh_cookie.py) 写入和清除时均使用 `/api/v1/auth` 路径，启用 HttpOnly、SameSite=Lax，省略 Domain。轮换时必须传入首次登录时确定的绝对截止时间。刷新不会延长七天期限。
 
-默认启用 Secure，生产 Compose 强制开启。仅用本机 HTTP 测试时可在 `backend/.env` 显式配置 `AI_NEWS_COOKIE_SECURE=false` 并重启。用 `uv run python -m pytest tests/test_refresh_cookie.py -q` 可独立测试 HTTPS、路径和清除行为。测试中的登录、退出和探测路由不对外提供。
+默认启用 Secure，生产 Compose 强制开启。仅用本机 HTTP 测试时可在 `backend/.env` 显式配置 `AI_NEWS_COOKIE_SECURE=false` 并重启。用 `uv run python -m pytest tests/test_refresh_cookie.py -q` 可独立测试 HTTPS、路径和清除行为。测试中的 Cookie 签发和探测路由不对外提供。
 
 ### Redis 会话管理
 
@@ -137,9 +169,9 @@ JWT 内容可读，不放入密码、密码哈希、手机号或刷新令牌。�
 
 ### Origin 与 CSRF 防护
 
-[全局请求依赖](backend/app/dependencies/csrf.py) 校验登录、刷新、退出和改密请求。浏览器发送的 Origin 必须精确匹配可信来源，前端还要设置 `X-CSRF-Protection: 1`。普通跨站表单无法自定义该头。项目采用同源代理，不开放跨域凭证访问。这项检查不替代登录认证，也不能防止同源脚本被攻破。
+[全局请求依赖](backend/app/dependencies/csrf.py) 校验登录、刷新、退出和改密请求。浏览器发送的 Origin 必须精确匹配可信来源，前端还要设置 `X-CSRF-Protection: 1`。普通跨站表单无法自定义该头。默认走同源代理，跨源直连时可按[部署说明](docs/deployment.md#浏览器访问方式)开启 CORS。这项检查不替代登录认证，也不能防止同源脚本被攻破。
 
-默认信任 `http://localhost:5173` 和 `http://127.0.0.1:5173`。开发端口变动时在 backend/.env 用 JSON 数组覆盖 `AI_NEWS_TRUSTED_ORIGINS`，重启服务。生产 Compose 从 SITE_DOMAIN 生成唯一 HTTPS 来源。新增写入或清除 Cookie 的接口时同步更新 COOKIE_WRITES 和测试。当前仅测试应用注册了对应路由，联调时注意 HTTP 本地调试的 Secure 配置。
+默认信任 `http://localhost:5173` 和 `http://127.0.0.1:5173`。开发端口变动时在 backend/.env 用 JSON 数组覆盖 `AI_NEWS_TRUSTED_ORIGINS`，重启服务。生产 Compose 默认从 SITE_DOMAIN 生成 HTTPS 来源，可显式覆盖。新增写入或清除 Cookie 的接口时同步更新 COOKIE_WRITES 和测试。联调时注意 HTTP 本地调试的 Secure 配置。
 
 ### 自动化检查
 

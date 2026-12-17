@@ -1,8 +1,11 @@
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, Request
 from sqlalchemy import URL
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
 from app.core.config import Settings
@@ -53,3 +56,25 @@ async def get_session(
     if session is None:
         raise DatabaseUnavailable
     return session
+
+
+@asynccontextmanager
+async def transaction(session: AsyncSession) -> AsyncIterator[None]:
+    try:
+        async with session.begin():
+            yield
+    except OperationalError as exc:
+        # MySQL CHECK 约束失败也可能被驱动归为 OperationalError，不能一律提示重试。
+        if exc.connection_invalidated or exc.orig.args[0] in {
+            1040,
+            1205,
+            1213,
+            2002,
+            2003,
+            2006,
+            2013,
+        }:
+            raise DatabaseUnavailable from exc
+        raise
+    except (PoolTimeout, OSError) as exc:
+        raise DatabaseUnavailable from exc

@@ -5,6 +5,7 @@ from time import time
 from fastapi import Response
 from pydantic import SecretStr
 
+from app.core.config import SameSite
 from app.core.errors import BusinessError, Error
 from app.core.tokens import SESSION_TTL
 
@@ -13,8 +14,9 @@ COOKIE_PATH = "/api/v1/auth"
 
 
 class RefreshCookie:
-    def __init__(self, *, secure: bool = True):
+    def __init__(self, *, secure: bool = True, samesite: SameSite = "lax"):
         self.secure = secure
+        self.samesite = samesite
 
     def set(
         self, response: Response, token: SecretStr, *, session_expires_at: int
@@ -31,7 +33,7 @@ class RefreshCookie:
             path=COOKIE_PATH,
             secure=self.secure,
             httponly=True,
-            samesite="lax",
+            samesite=self.samesite,
         )
 
     def clear(self, response: Response) -> None:
@@ -41,5 +43,5 @@ class RefreshCookie:
             path=COOKIE_PATH,
             secure=self.secure,
             httponly=True,
-            samesite="lax",
+            samesite=self.samesite,
         )

@@ -1,8 +1,10 @@
 from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.api.refresh_cookie import RefreshCookie
 from app.core.config import Settings
@@ -35,18 +37,34 @@ def create_app(settings: Settings) -> FastAPI:
         title=settings.app_name,
         debug=settings.debug,
         version="0.1.0",
-        description="分别检查应用存活状态、MySQL 和 Redis 连接。",
+        description="AI掘金头条 H5 接口与服务健康检查。",
         lifespan=lifespan,
         dependencies=[Depends(require_trusted_origin)],
     )
 
     app.state.trusted_origins = settings.trusted_origins
+    app.state.register_limit = settings.register_limit
+    app.state.login_ip_limit = settings.login_ip_limit
+    app.state.login_account_limit = settings.login_account_limit
     app.state.access_tokens = (
         AccessTokens(settings.jwt_secret) if settings.jwt_secret else None
     )
-    app.state.refresh_cookie = RefreshCookie(secure=settings.cookie_secure)
+    app.state.refresh_cookie = RefreshCookie(
+        secure=settings.cookie_secure, samesite=settings.cookie_samesite
+    )
     register_handlers(app)
+    if settings.cors_enabled:
+        # 放在异常处理中间件外层，前端也能读取 401、403 和 500 的响应。
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.trusted_origins,
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+            allow_headers=["Authorization", "Content-Type", "X-CSRF-Protection"],
+            expose_headers=["X-Request-ID", "Retry-After", "WWW-Authenticate"],
+        )
     app.include_router(health_router)
+    app.include_router(auth_router)
     return app
 
 

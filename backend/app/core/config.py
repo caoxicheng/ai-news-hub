@@ -1,10 +1,12 @@
 from pathlib import Path
+from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+SameSite = Literal["lax", "strict", "none"]
 
 
 class Settings(BaseSettings):
@@ -19,6 +21,9 @@ class Settings(BaseSettings):
 
     app_name: str = Field(default="AI掘金头条", min_length=1)
     debug: bool = False
+    register_limit: int = Field(default=10, ge=1)
+    login_ip_limit: int = Field(default=30, ge=1)
+    login_account_limit: int = Field(default=10, ge=1)
     mysql_host: str = Field(default="127.0.0.1", min_length=1)
     mysql_port: int = Field(default=3307, ge=1, le=65535)
     mysql_database: str = Field(default="ai_news_hub", min_length=1)
@@ -30,10 +35,18 @@ class Settings(BaseSettings):
 
     jwt_secret: SecretStr | None = Field(default=None, min_length=32)
     cookie_secure: bool = True
+    cookie_samesite: SameSite = "lax"
+    cors_enabled: bool = False
     trusted_origins: tuple[str, ...] = (
         "http://localhost:5173",
         "http://127.0.0.1:5173",
     )
+
+    @model_validator(mode="after")
+    def check_cookie_policy(self) -> Self:
+        if self.cookie_samesite == "none" and not self.cookie_secure:
+            raise ValueError("SameSite=None 必须同时启用 Secure")
+        return self
 
     @field_validator("trusted_origins")
     @classmethod

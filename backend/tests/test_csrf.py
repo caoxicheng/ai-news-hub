@@ -1,9 +1,9 @@
 import pytest
-from fastapi import APIRouter
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.core.config import Settings
+from app.db.session import get_session
 from app.main import create_app
 
 ORIGIN = "https://news.example.test"
@@ -13,20 +13,13 @@ HEADERS = {"Origin": ORIGIN, "X-CSRF-Protection": "1"}
 @pytest.fixture
 def client():
     app = create_app(Settings(_env_file=None, trusted_origins=(ORIGIN,)))
-    router = APIRouter(prefix="/auth")
 
-    @router.post("/login")
-    @router.post("/refresh")
-    @router.post("/logout")
+    app.dependency_overrides[get_session] = lambda: None
+
     @app.put("/api/v1/users/me/password")
     async def write_cookie():
         return {"ok": True}
 
-    @router.post("/register")
-    async def register():
-        return {"ok": True}
-
-    app.include_router(router, prefix="/api/v1")
     with TestClient(app, base_url=ORIGIN) as browser:
         yield browser
 
@@ -47,7 +40,8 @@ def test_cookie_writes(client, method, path):
     assert denied.headers["Cache-Control"] == "no-store"
     assert denied.headers["X-Request-ID"]
     allowed = client.request(method, path + "?source=h5", headers=HEADERS)
-    assert allowed.status_code == 200
+    expected = {"login": 422, "refresh": 400}.get(path.split("/")[-1], 200)
+    assert allowed.status_code == expected
     assert allowed.headers["Cache-Control"] == "no-store"
 
 
@@ -76,7 +70,6 @@ def test_reject_untrusted_requests(client, headers):
 
 def test_other_routes_and_preflight(client):
     assert client.get("/health").status_code == 200
-    assert client.post("/api/v1/auth/register").status_code == 200
     response = client.options(
         "/api/v1/auth/login",
         headers={

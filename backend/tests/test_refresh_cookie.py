@@ -1,6 +1,7 @@
 from http.cookies import SimpleCookie
 from secrets import token_hex
 from time import time
+from unittest.mock import patch
 
 import pytest
 from fastapi import Request, Response
@@ -34,17 +35,13 @@ def test_delivery_and_clear():
     token = new_refresh_token()
     deadline = int(time()) + 75
 
-    @app.post("/api/v1/auth/login")
+    @app.post("/api/v1/auth/test-issue")
     async def login(response: Response):
         access, ttl = app.state.access_tokens.issue(
             user_id=1, sid="test", auth_version=1, session_expires_at=deadline
         )
         app.state.refresh_cookie.set(response, token, session_expires_at=deadline)
         return {"access_token": access, "expires_in": ttl}
-
-    @app.post("/api/v1/auth/logout")
-    async def logout(response: Response):
-        app.state.refresh_cookie.clear(response)
 
     @app.get("/api/v1/auth/probe")
     @app.get("/api/v1/news")
@@ -55,7 +52,7 @@ def test_delivery_and_clear():
         client.headers.update(
             {"Origin": "https://example.test", "X-CSRF-Protection": "1"}
         )
-        response = client.post("/api/v1/auth/login")
+        response = client.post("/api/v1/auth/test-issue")
         assert response.status_code == 200
         assert token.get_secret_value() not in response.text
         assert response.headers["Cache-Control"] == "no-store"
@@ -68,7 +65,16 @@ def test_delivery_and_clear():
         assert client.get("/api/v1/auth/probe").json() is True
         assert client.get("/api/v1/news").json() is False
         assert client.get("http://example.test/api/v1/auth/probe").json() is False
-        cleared = client.post("/api/v1/auth/logout")
+        with patch.object(app.state.sessions, "logout") as revoke:
+            cleared = client.post("/api/v1/auth/logout")
+            assert client.get("/api/v1/auth/probe").json() is False
+            assert client.post("/api/v1/auth/logout").status_code == 200
+            revoke.assert_awaited_once_with(token)
+        assert cleared.status_code == 200
+        assert cleared.json() == {"code": 0, "message": "退出登录成功", "data": None}
+        deleted = SimpleCookie(cleared.headers["set-cookie"])[COOKIE_NAME]
+        assert deleted["path"] == COOKIE_PATH and deleted["max-age"] == "0"
+        assert deleted["httponly"] and deleted["secure"]
         assert cleared.headers["Cache-Control"] == "no-store"
         assert client.get("/api/v1/auth/probe").json() is False
 
