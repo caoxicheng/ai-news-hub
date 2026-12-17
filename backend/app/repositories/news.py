@@ -20,20 +20,21 @@ async def category_enabled(session: AsyncSession, category_id: int) -> bool:
 
 HOT_LIMIT = 20
 RELATED_LIMIT = 5
+NEWS_LIST_COLUMNS = (
+    News.id,
+    News.category_id,
+    News.title,
+    News.summary,
+    News.cover_images,
+    News.source,
+    News.view_count,
+    News.published_at,
+)
 
 
 def public_news():
     return (
-        select(
-            News.id,
-            News.category_id,
-            News.title,
-            News.summary,
-            News.cover_images,
-            News.source,
-            News.view_count,
-            News.published_at,
-        )
+        select(*NEWS_LIST_COLUMNS)
         .join(Category, News.category_id == Category.id)
         .where(Category.is_enabled == 1, News.status == 1)
     )

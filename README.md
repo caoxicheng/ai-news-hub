@@ -2,7 +2,7 @@
 
 面向 H5 的新闻阅读练习项目。游客可以浏览本地模拟新闻，登录后可以收藏、管理历史、阅读站内通知和设置个人偏好。
 
-**后端 0.1.0** 已提供用户注册、登录、令牌刷新、退出登录、本人资料查询、昵称修改、头像上传与替换、修改密码、新闻分类、新闻列表、热点新闻、新闻详情、相关推荐、浏览上报、应用存活检查、MySQL 和 Redis 异步连接检查。首版 Alembic 迁移已覆盖 7 张业务表。其余 15 个业务接口待实现。AI 问答安排在第二阶段。
+**后端 0.1.0** 已提供用户注册、登录、令牌刷新、退出登录、本人资料查询、昵称修改、头像上传与替换、修改密码、新闻分类、新闻列表、热点新闻、新闻详情、相关推荐、浏览上报、收藏、取消收藏、我的收藏列表、收藏数量统计、应用存活检查、MySQL 和 Redis 异步连接检查。首版 Alembic 迁移已覆盖 7 张业务表。其余 11 个业务接口待实现。AI 问答安排在第二阶段。
 
 ## 用户注册
 
@@ -110,6 +110,36 @@ Redis 使用 `news:related:{news_id}` 缓存 15 分钟。命中时仍会核对�
 [上报服务](backend/app/services/views.py) 对已发布新闻原子递增总阅读量。登录用户开启历史记录时，在同一事务中按用户和新闻更新一条个人历史，保留首次浏览时间。关闭开关后原有历史保留，停止新增和更新。新闻已下架或不存在返回 404/30001。详情下一次读取可见最新计数，公共列表按原有缓存期限更新。
 
 默认每 60 秒允许 60 次上报请求，可通过 `AI_NEWS_VIEW_LIMIT` 调整。游客按来源 IP、登录用户按账号分别计数。超限返回 429/40004，Redis 无法执行限流时返回 503/50001。Swagger 执行会写入实际开发库。隔离测试可在 backend 目录运行 `uv run --locked python -m pytest -q tests/mysql_news.py tests/test_news.py -k 'view or report'`。
+
+## 收藏新闻
+
+完成 Bearer 授权后，向 `PUT /api/v1/users/me/favorites/10001` 发送无请求体的请求。用户 ID 来自登录身份。首次收藏返回 201 和 `Location: /api/v1/users/me/favorites/10001`，重复收藏返回 200，保留首次收藏时间。成功时 `data` 包含字符串 news_id、is_favorited 和 UTC 时间 favorited_at。没有凭证时返回 401/10001，新闻不存在或下架时返回 404/30001。
+
+[收藏服务](backend/app/services/favorites.py) 先以共享锁核对发布状态，再插入收藏。仅在 MySQL 报告联合唯一索引 `uk_favorites_user_news` 冲突时，才在回滚后查询已有记录。收藏不写站内消息，也不改变新闻总阅读量。可在同一账号下请求新闻详情确认 `is_favorited`，游客仍为 false。Swagger 操作会在实际开发库新增记录。
+
+## 取消收藏
+
+使用同一账号的 Bearer 令牌调用 `DELETE /api/v1/users/me/favorites/10001`，无需请求体。只删除本人对指定新闻的收藏关系，不影响新闻、浏览历史和其他账号的收藏。新闻已下架、不存在、从未收藏或重复取消时均返回 HTTP 200，示例如下。
+
+```json
+{"code":0,"message":"取消收藏成功","data":{"news_id":"10001","is_favorited":false,"favorited_at":null}}
+```
+
+再次收藏已发布新闻时创建新的记录，按重新收藏的时间排序。Swagger 操作会修改当前账号的实际收藏。可在 backend 目录执行 `uv run --locked python -m pytest -q tests/mysql_news.py -k cancel`，用临时容器验证账号隔离、并发取消和失败回滚。
+
+## 我的收藏列表
+
+登录后携带 Bearer 令牌请求 `GET /api/v1/users/me/favorites?page_size=10`。每页 1～50 条，默认 10 条。首屏省略 `cursor`。当 `data.has_more` 为 true 时，将 `data.next_cursor` 原样作为下一次请求的 `cursor`。切换账号时重新加载首屏。无效游标返回 400/40005。
+
+列表按收藏时间、收藏记录 ID 双降序排列。每项的 `id` 是收藏记录 ID，取消收藏使用 `news_id`。已发布新闻展示列表摘要，即使分类停用也能查看。下架新闻保留收藏时间和新闻 ID，返回 `is_available=false`、`news=null`，可提示“新闻已下架”并提供移除按钮。
+
+## 收藏数量统计
+
+登录后携带 Bearer 令牌请求 `GET /api/v1/users/me/favorites/count`，无需传参。“我的”页面可直接读取 `data.count`，无需加载收藏列表。没有收藏时返回 0，重复收藏不增加数量。新闻下架后仍计入总数，取消收藏后扣除。
+
+```json
+{"code":0,"message":"获取成功","data":{"count":2}}
+```
 
 ## 本地新闻模拟数据
 

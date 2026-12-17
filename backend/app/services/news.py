@@ -51,10 +51,12 @@ def public_fields(row) -> dict:
     }
 
 
+def to_item(row) -> NewsListItem:
+    return NewsListItem(**public_fields(row), view_count=row.view_count)
+
+
 def to_items(rows) -> list[NewsListItem]:
-    return [
-        NewsListItem(**public_fields(row), view_count=row.view_count) for row in rows
-    ]
+    return [to_item(row) for row in rows]
 
 
 async def read_cache[T](

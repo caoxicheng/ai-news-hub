@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.params import NewsId
 from app.db.redis import get_redis
 from app.db.session import get_session
 from app.dependencies.auth import AuthenticatedUser, get_optional_user
@@ -12,8 +13,6 @@ from app.schemas.news import NewsDetail, NewsListItem, NewsQuery
 from app.schemas.response import ErrorResponse, Page, Success
 from app.services.news import get_detail, hot_news, list_news, related_news
 from app.services.views import record_view
-
-NewsId = Annotated[int, Path(gt=0, le=2**64 - 1)]
 
 router = APIRouter(prefix="/api/v1/news", tags=["新闻"])
 

@@ -2,12 +2,12 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.response import PageQuery
 
-class NewsQuery(BaseModel):
+
+class NewsQuery(PageQuery):
     category_id: int | None = Field(default=None, gt=0, le=2**32 - 1)
     keyword: str | None = Field(default=None, min_length=1, max_length=50)
-    page_size: int = Field(default=10, ge=1, le=50)
-    cursor: str | None = None
 
     @field_validator("keyword", mode="before")
     @classmethod

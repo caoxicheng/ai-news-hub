@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.auth import router as auth_router
 from app.api.categories import router as categories_router
+from app.api.favorites import router as favorites_router
 from app.api.health import router as health_router
 from app.api.news import router as news_router
 from app.api.refresh_cookie import RefreshCookie
@@ -81,11 +82,17 @@ def create_app(settings: Settings) -> FastAPI:
             allow_credentials=True,
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
             allow_headers=["Authorization", "Content-Type", "X-CSRF-Protection"],
-            expose_headers=["X-Request-ID", "Retry-After", "WWW-Authenticate"],
+            expose_headers=[
+                "X-Request-ID",
+                "Retry-After",
+                "WWW-Authenticate",
+                "Location",
+            ],
         )
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(users_router)
+    app.include_router(favorites_router)
     app.include_router(categories_router)
     app.include_router(news_router)
     return app
