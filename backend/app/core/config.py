@@ -21,6 +21,9 @@ class Settings(BaseSettings):
 
     app_name: str = Field(default="AI掘金头条", min_length=1)
     debug: bool = False
+    avatar_dir: Path = BACKEND_DIR / "uploads" / "avatars"
+    password_change_limit: int = Field(default=5, ge=1)
+    avatar_limit: int = Field(default=5, ge=1)
     register_limit: int = Field(default=10, ge=1)
     login_ip_limit: int = Field(default=30, ge=1)
     login_account_limit: int = Field(default=10, ge=1)

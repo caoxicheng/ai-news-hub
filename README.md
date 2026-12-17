@@ -2,7 +2,7 @@
 
 面向 H5 的新闻阅读练习项目。游客可以浏览本地模拟新闻，登录后可以收藏、管理历史、阅读站内通知和设置个人偏好。
 
-**后端 0.1.0** 已提供用户注册、登录、令牌刷新、退出登录、应用存活检查、MySQL 和 Redis 异步连接检查。首版 Alembic 迁移已覆盖 7 张业务表。其余 25 个业务接口待实现。AI 问答安排在第二阶段。
+**后端 0.1.0** 已提供用户注册、登录、令牌刷新、退出登录、本人资料查询、昵称修改、头像上传与替换、修改密码、应用存活检查、MySQL 和 Redis 异步连接检查。首版 Alembic 迁移已覆盖 7 张业务表。其余 21 个业务接口待实现。AI 问答安排在第二阶段。
 
 ## 用户注册
 
@@ -35,6 +35,32 @@
 调用 `POST /api/v1/auth/logout`，沿用刷新的 Cookie、可信 Origin 和 `X-CSRF-Protection: 1`。无需请求体或有效的 Access Token。后端按刷新凭证撤销对应的 Redis 会话，再清除同路径 Cookie，其他会话继续有效。重复退出返回 HTTP 200、业务码 0 和 `data: null`。
 
 前端退出时清除内存中的 Access Token，停止自动刷新。若返回 503/50001，后端未确认撤销，保留 Cookie 供重试。没有 Cookie 时接口仍返回成功，但无法仅凭 Authorization 定位并撤销会话。
+
+## 获取当前登录用户信息
+
+在 [Swagger](http://127.0.0.1:8000/docs) 登录后，复制响应中的 `data.access_token`，点击 Authorize 并只粘贴令牌值。调用 `GET /api/v1/users/me`，Swagger 会添加 `Authorization: Bearer <access_token>`。无需传入用户 ID，单独携带刷新 Cookie 不能访问该接口。
+
+[用户路由](backend/app/api/users.py) 通过 `Depends(get_current_user)` 获取认证身份，再用同一数据库会话读取本人资料。响应仅包含 id、username、nickname、avatar、email、phone、created_at 和 last_login_at。未设置的可选字段返回 null，时间使用 UTC。退出后再次使用原访问令牌会返回 401/10007。
+
+## 修改个人资料
+
+在 Swagger 完成 Bearer 授权后调用 `PATCH /api/v1/users/me`，提交 `{"nickname":"掘金读者 😊"}`。昵称去除首尾空白后须为 1～30 个字符，允许重名。空对象、空值和额外字段（如 username、id、status）均返回 422/40001。昵称不会改变登录用户名。
+
+成功时返回与 `GET /api/v1/users/me` 相同结构的完整资料。[资料服务](backend/app/services/users.py) 复用认证查询开启的事务，按用户 ID、启用状态和认证版本更新昵称，回读资料后提交。回读失败时，未提交的修改随请求会话关闭而回滚。
+
+## 上传与替换头像
+
+在 Swagger 中完成 Bearer 授权，打开 `PUT /api/v1/users/me/avatar`，点击 Try it out，选择一个文件后执行。前端用 FormData 的 `file` 字段提交单个文件，由浏览器填写 multipart 边界。只支持静态 JPEG、PNG、WebP，文件最多 5 MiB，宽×高最多 1600 万像素。默认每个账号每 60 秒可请求 5 次，失败也计数，可用 `AI_NEWS_AVATAR_LIMIT` 调整。
+
+成功返回 `data.avatar`，例如 `/uploads/avatars/0123456789abcdef0123456789abcdef.webp`。开发时可将返回路径拼到 `http://127.0.0.1:8000` 后查看。头像可公开访问。FastAPI 本地提供静态访问，生产 Nginx 从共享卷读取。跨域部署时用实际提供头像的站点作为地址前缀。
+
+[头像服务](backend/app/services/avatars.py) 按内容验证图片，校正方向、居中裁剪、去除元数据，只保存 256×256 WebP 到 `backend/uploads/avatars/`。MySQL 只记录相对路径。新图落盘后锁定用户行，确认账号状态与认证版本再更新。提交后删除无引用旧图，遇到提交结果不明时先核实引用，无法核实时保留文件。上传超时或返回 503 后先查询本人资料确认结果。清理失败或进程异常退出可能留下无引用文件。
+
+## 修改密码
+
+使用测试账号登录并在 Swagger 完成 Bearer 授权，调用 `PUT /api/v1/users/me/password`。请求体只接受 `old_password` 和 `new_password`。带上 `X-CSRF-Protection: 1`，浏览器发送可信 Origin。新密码沿用注册规则，15～128 个字符，保留首尾空格。原密码错误返回 400/20002，新旧相同返回 422/20006。每账号每 60 秒默认允许 5 次通过参数校验的改密请求，使用 `AI_NEWS_PASSWORD_CHANGE_LIMIT` 调整。
+
+[改密服务](backend/app/services/password_change.py) 在同一事务内更新密码哈希、递增认证版本、写入安全提醒。成功返回 HTTP 200 和 `data: null`，清除刷新 Cookie。客户端清除内存令牌并重新登录。Redis 旧会话清理失败时记录警告，旧凭证仍会被 MySQL 版本校验拒绝。请求超时后先确认登录状态，避免盲目重复提交。
 
 ## 本地 MySQL 与 Redis
 
@@ -139,7 +165,7 @@ JWT 内容可读，不放入密码、密码哈希、手机号或刷新令牌。�
 
 ### 路由认证依赖
 
-[认证依赖](backend/app/dependencies/auth.py) 按 JWT、Redis 会话、MySQL 账号状态和认证版本的顺序核对身份。通过后只向路由提供 `AuthenticatedUser.id`。
+[认证依赖](backend/app/dependencies/auth.py) 按 JWT、Redis 会话、MySQL 账号状态和认证版本的顺序核对身份。通过后向路由提供用户 ID 和认证版本，供写入时核对，认证版本不返回给前端。
 
 | 路由场景 | 参数声明 | 未提交 Authorization |
 |---|---|---|

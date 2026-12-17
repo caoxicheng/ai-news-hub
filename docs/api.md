@@ -58,7 +58,7 @@ H5 默认经同源代理发送请求，也可配置可信跨域直连。登录�
 |---|---|---|---|---|
 | USER-001 | GET /users/me | 登录 | 无 | 完整个人资料 |
 | USER-002 | PATCH /users/me | 登录 | nickname，去首尾空格后 1～30 字符 | 完整个人资料。允许重名，空值或越权字段 40001 |
-| USER-003 | PUT /users/me/avatar | 登录 | multipart/form-data，单文件 file | avatar 相对路径。JPEG、PNG、WebP，最多 5 MiB、1600 万像素。错误 20003～20005 |
+| USER-003 | PUT /users/me/avatar | 登录 | multipart/form-data，单文件 file | 返回 data.avatar 相对路径。仅静态 JPEG、PNG、WebP，最多 5 MiB、1600 万像素。输出 256×256 WebP。默认每账号 5 次/分钟。错误 20003～20005 |
 | USER-004 | PUT /users/me/password | 登录 | old_password、new_password | null。原密码错 20002，新旧相同 20006。改密成功后全设备重新登录并清除 Cookie |
 
 完整个人资料为基础用户加 email、phone、created_at、last_login_at。邮箱、手机和最后登录时间可为空。内部密码哈希、状态、认证版本不返回。头像替换及改密超时后先重新确认状态。

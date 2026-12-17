@@ -1,28 +1,29 @@
-"""显式运行，在两个临时容器中验证注册和登录。"""
+"""显式运行，在两个临时容器中验证认证与用户资料。"""
 
 import asyncio
 import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
+from io import BytesIO
 from secrets import token_hex
 from time import sleep
-from typing import Annotated
 from unittest.mock import patch
 
 import pytest
-from fastapi import Depends
 from fastapi.testclient import TestClient
+from PIL import Image
 from pydantic import SecretStr
 from redis.exceptions import ConnectionError
 
 from app.core.config import Settings
 from app.core.passwords import verify_password
-from app.dependencies.auth import AuthenticatedUser, get_current_user
+from app.db.session import DatabaseUnavailable, transaction
 from app.main import create_app
 from app.models import Notification, UserSettings
 
+ME = "/api/v1/users/me"
 LOGIN = "/api/v1/auth/login"
 ORIGIN = "https://news.example.test"
 HEADERS = {"Origin": ORIGIN, "X-CSRF-Protection": "1"}
@@ -65,7 +66,7 @@ def query(container, sql):
 
 
 @pytest.fixture(scope="module")
-def services():
+def services(tmp_path_factory):
     password = token_hex(32)
     env = {
         "MYSQL_DATABASE": "registration_test",
@@ -94,6 +95,7 @@ def services():
             "redis_host": "127.0.0.1",
             "redis_port": redis_port,
             "register_limit": 100,
+            "login_ip_limit": 100,
         }
         subprocess.run(
             [sys.executable, "-m", "alembic", "upgrade", "head"],
@@ -104,17 +106,12 @@ def services():
         app = create_app(
             Settings(
                 _env_file=None,
+                avatar_dir=tmp_path_factory.mktemp("avatars"),
                 jwt_secret=token_hex(32),
                 trusted_origins=(ORIGIN,),
                 **config,
             )
         )
-
-        @app.get("/private")
-        async def private(
-            user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-        ):
-            return user.id
 
         with TestClient(app, base_url=ORIGIN) as client:
             yield client, mysql
@@ -239,7 +236,13 @@ def test_login(services):
     session = client.portal.call(state.sessions.for_refresh, SecretStr(token))
     assert session.sid == claims.sid and claims.sub == uid
     headers = {"Authorization": "Bearer " + data["access_token"]}
-    assert client.get("/private", headers=headers).json() == int(uid)
+    profile = client.get(ME, headers=headers)
+    assert profile.status_code == 200
+    assert profile.headers["cache-control"] == "no-store"
+    info = profile.json()["data"]
+    assert info.pop("created_at").endswith("Z")
+    assert info.pop("last_login_at").endswith("Z")
+    assert info == data["user"] | {"email": None, "phone": None}
     assert (
         query(
             mysql,
@@ -337,10 +340,10 @@ def test_refresh_rotation_and_replay(services):
     assert data["user"]["username"] == "rotate_me"
     assert state.access_tokens.verify(data["access_token"]).sid == original.sid
     headers = {"Authorization": "Bearer " + data["access_token"]}
-    assert client.get("/private", headers=headers).status_code == 200
+    assert client.get(ME, headers=headers).status_code == 200
     replay = client.post(REFRESH, headers=HEADERS | {"Cookie": f"refresh_token={old}"})
     assert replay.status_code == 400 and replay.json()["code"] == 10003
-    assert client.get("/private", headers=headers).status_code == 401
+    assert client.get(ME, headers=headers).status_code == 401
     assert client.post(REFRESH, headers=HEADERS).json()["code"] == 10003
 
 
@@ -393,14 +396,10 @@ def test_logout_only_current_session(services):
     assert response.status_code == 200 and response.json()["data"] is None
     assert "refresh_token" not in client.cookies
     assert (
-        client.get(
-            "/private", headers={"Authorization": f"Bearer {access}"}
-        ).status_code
-        == 401
+        client.get(ME, headers={"Authorization": f"Bearer {access}"}).status_code == 401
     )
     assert (
-        client.get("/private", headers={"Authorization": f"Bearer {other}"}).status_code
-        == 200
+        client.get(ME, headers={"Authorization": f"Bearer {other}"}).status_code == 200
     )
     old = HEADERS | {"Cookie": f"refresh_token={cookie}"}
     assert client.post(REFRESH, headers=old).json()["code"] == 10003
@@ -418,3 +417,281 @@ def test_logout_retry_after_redis_failure(services):
     assert client.cookies["refresh_token"] == cookie
     assert client.post(LOGOUT, headers=HEADERS).status_code == 200
     assert "refresh_token" not in client.cookies
+
+
+def test_profile_uses_bearer_identity(services):
+    client, _ = services
+    start_session(client, "reader_one")
+    first = login(client, "reader_one").json()["data"]
+    start_session(client, "reader_two")
+    second = login(client, "reader_two").json()["data"]
+    assert client.get(ME).json()["code"] == 10001
+    response = client.get(
+        ME,
+        params={"user_id": second["user"]["id"]},
+        headers={"Authorization": "Bearer " + first["access_token"]},
+    )
+    assert response.json()["data"]["id"] == first["user"]["id"]
+    assert response.json()["data"]["username"] == "reader_one"
+
+
+def test_edit_profile(services):
+    client, _ = services
+
+    def account(name):
+        assert (
+            client.post(PATH, json={"username": name, "password": PASSWORD}).status_code
+            == 201
+        )
+        return {
+            "Authorization": "Bearer "
+            + login(client, name).json()["data"]["access_token"]
+        }
+
+    first, second = account("edit_one"), account("edit_two")
+    before = client.get(ME, headers=first).json()["data"]
+    other = client.get(ME, headers=second).json()["data"]
+    target = "中文 😊" + "新" * 26
+    for nickname in ("金", target, target):
+        response = client.patch(
+            ME,
+            headers=first,
+            params={"user_id": other["id"]},
+            json={"nickname": "　 " + nickname + "  "},
+        )
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json()["data"] == before | {"nickname": nickname}
+        assert client.get(ME, headers=first).json()["data"] == response.json()["data"]
+    assert client.get(ME, headers=second).json()["data"] == other
+    assert (
+        client.patch(ME, headers=second, json={"nickname": target}).status_code == 200
+    )
+
+    with patch("app.repositories.users.find_profile", side_effect=OSError):
+        failed = client.patch(ME, headers=first, json={"nickname": "不应保存"})
+    assert failed.status_code == 503
+    assert client.get(ME, headers=first).json()["data"]["nickname"] == target
+
+
+AVATAR = ME + "/avatar"
+
+
+def test_avatar_replacement(services):
+    client, _ = services
+    assert client.put(AVATAR).status_code == 401
+    start_session(client, "avatar_user")
+    token = login(client, "avatar_user").json()["data"]["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    directory = client.app.state.avatar_dir
+
+    def upload(color):
+        buf = BytesIO()
+        Image.new("RGB", (80, 45), color).save(buf, "PNG")
+        return client.put(
+            AVATAR,
+            headers=headers,
+            files={"file": ("../../bad.png", buf.getvalue(), "image/png")},
+        )
+
+    def current():
+        return client.get(ME, headers=headers).json()["data"]["avatar"]
+
+    first = upload("red")
+    assert first.status_code == 200, first.text
+    old = first.json()["data"]["avatar"]
+    assert old.startswith("/uploads/avatars/") and "bad.png" not in old
+    assert old == current()
+    with patch("app.repositories.users.replace_avatar", side_effect=OSError):
+        assert upload("yellow").status_code == 503
+    assert current() == old and len(list(directory.iterdir())) == 1
+    assert client.get(old).status_code == 200
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(upload, ["blue", "green"]))
+    assert all(r.status_code == 200 for r in responses)
+    path = current()
+    assert path in {r.json()["data"]["avatar"] for r in responses}
+    assert client.get(old).status_code == 404
+    assert len(list(directory.iterdir())) == 1
+    image = client.get(path)
+    assert image.status_code == 200 and image.headers["content-type"] == "image/webp"
+    assert Image.open(BytesIO(image.content)).size == (256, 256)
+    with patch.object(client.app.state, "avatar_limit", 1):
+        assert upload("white").status_code == 429
+
+
+def test_avatar_rejected(services):
+    client, _ = services
+    start_session(client, "bad_avatar")
+    token = login(client, "bad_avatar").json()["data"]["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    for content, status, code in [
+        (b"GIF89a", 415, 20004),
+        (b"\xff\xd8bad", 422, 20005),
+        (b"x" * (5 * 1024 * 1024 + 1), 413, 20003),
+    ]:
+        response = client.put(
+            AVATAR,
+            headers=headers,
+            files={"file": ("photo.jpg", content, "image/jpeg")},
+        )
+        assert response.status_code == status and response.json()["code"] == code
+    duplicate = [("file", ("a.png", b"test", "image/png"))] * 2
+    assert client.put(AVATAR, headers=headers, files=duplicate).status_code == 422
+    assert (
+        client.put(
+            AVATAR, headers=headers, files={"other": ("a.png", b"test")}
+        ).status_code
+        == 422
+    )
+    assert client.get(ME, headers=headers).json()["data"]["avatar"] is None
+
+
+def test_avatar_commit_response_lost(services):
+    client, _ = services
+    start_session(client, "avatar_commit")
+    access = login(client, "avatar_commit").json()["data"]["access_token"]
+    headers = {"Authorization": f"Bearer {access}"}
+    image = BytesIO()
+    Image.new("RGB", (20, 20), "green").save(image, "WEBP")
+
+    @asynccontextmanager
+    async def lost_response(session):
+        async with transaction(session):
+            yield
+        raise DatabaseUnavailable
+
+    transactions = iter((lost_response, transaction))
+    with patch(
+        "app.services.avatars.transaction",
+        side_effect=lambda session: next(transactions)(session),
+    ):
+        failed = client.put(
+            AVATAR,
+            headers=headers,
+            files={"file": ("test.webp", image.getvalue(), "image/webp")},
+        )
+    assert failed.status_code == 503
+    path = client.get(ME, headers=headers).json()["data"]["avatar"]
+    assert path and client.get(path).status_code == 200
+
+
+CHANGE = ME + "/password"
+NEW_PASSWORD = "  读者新密码 2026-12 test!  "
+CHANGE_BODY = {"old_password": PASSWORD, "new_password": NEW_PASSWORD}
+
+
+def password_account(client, username):
+    created = client.post(PATH, json={"username": username, "password": PASSWORD})
+    assert created.status_code == 201
+    signed = login(client, username)
+    access = signed.json()["data"]["access_token"]
+    return HEADERS | {"Authorization": f"Bearer {access}"}, signed.cookies[
+        "refresh_token"
+    ]
+
+
+def test_change_password(services):
+    client, mysql = services
+    headers, first = password_account(client, "pw_devices")
+    second = login(client, "pw_devices")
+    other = HEADERS | {
+        "Authorization": "Bearer " + second.json()["data"]["access_token"]
+    }
+    uid = second.json()["data"]["user"]["id"]
+    query(
+        mysql,
+        f"UPDATE user_settings SET notification_enabled=0 WHERE user_id={int(uid)}",
+    )
+    response = client.put(CHANGE, headers=headers, json=CHANGE_BODY)
+    assert response.status_code == 200 and response.json()["data"] is None
+    assert response.headers["cache-control"] == "no-store"
+    assert "Max-Age=0" in response.headers["set-cookie"]
+    assert "refresh_token" not in client.cookies
+    assert query(mysql, f"SELECT auth_version FROM users WHERE id={int(uid)}") == "2"
+    assert (
+        query(
+            mysql,
+            f"SELECT COUNT(*) FROM notifications WHERE user_id={int(uid)} AND type=2",
+        )
+        == "1"
+    )
+    assert not client.portal.call(
+        client.app.state.redis.exists, f"auth:user_sessions:{uid}"
+    )
+    for device, cookie in [(headers, first), (other, second.cookies["refresh_token"])]:
+        assert client.get(ME, headers=device).json()["code"] == 10007
+        assert (
+            client.post(
+                REFRESH, headers=HEADERS | {"Cookie": f"refresh_token={cookie}"}
+            ).json()["code"]
+            == 10003
+        )
+    assert login(client, "pw_devices").json()["code"] == 10006
+    assert login(client, "pw_devices", NEW_PASSWORD).status_code == 200
+
+
+def test_password_errors(services):
+    client, _ = services
+    headers, _ = password_account(client, "pw_errors")
+    for body, status, code in [
+        ({"old_password": "wrong"}, 400, 20002),
+        ({"new_password": PASSWORD}, 422, 20006),
+        ({"new_password": "short"}, 422, 40001),
+        ({"new_password": "abcdefghijklmno"}, 422, 40001),
+        ({"user_id": 123}, 422, 40001),
+    ]:
+        response = client.put(CHANGE, headers=headers, json=CHANGE_BODY | body)
+        assert response.status_code == status and response.json()["code"] == code
+        assert "set-cookie" not in response.headers
+        assert NEW_PASSWORD not in response.text and PASSWORD not in response.text
+    with patch.object(client.app.state, "password_change_limit", 2):
+        assert client.put(CHANGE, headers=headers, json=CHANGE_BODY).status_code == 429
+    assert client.get(ME, headers=headers).status_code == 200
+
+
+def test_password_notice_rollback(services):
+    client, _ = services
+    headers, _ = password_account(client, "pw_rollback")
+    with patch("app.repositories.users.add_password_notice", side_effect=OSError):
+        failed = client.put(CHANGE, headers=headers, json=CHANGE_BODY)
+    assert failed.status_code == 503 and "set-cookie" not in failed.headers
+    assert client.get(ME, headers=headers).status_code == 200
+    assert login(client, "pw_rollback").status_code == 200
+
+
+def test_password_cleanup_failure(services):
+    client, _ = services
+    headers, old = password_account(client, "pw_cleanup")
+    with patch.object(
+        client.app.state.redis, "sscan_iter", side_effect=ConnectionError
+    ):
+        response = client.put(CHANGE, headers=headers, json=CHANGE_BODY)
+    assert response.status_code == 200
+    assert client.get(ME, headers=headers).json()["code"] == 10007
+    replay = client.post(REFRESH, headers=HEADERS | {"Cookie": f"refresh_token={old}"})
+    assert replay.json()["code"] == 10003
+    assert login(client, "pw_cleanup", NEW_PASSWORD).status_code == 200
+
+
+def test_concurrent_password_change(services):
+    client, mysql = services
+    headers, _ = password_account(client, "pw_race")
+
+    def change(suffix):
+        return client.put(
+            CHANGE,
+            headers=headers,
+            json=CHANGE_BODY | {"new_password": NEW_PASSWORD + suffix},
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(change, ["1", "2"]))
+    assert sorted(r.json()["code"] for r in responses) == [0, 10007]
+    assert (
+        query(
+            mysql,
+            "SELECT u.auth_version,COUNT(*) FROM users u JOIN notifications n ON u.id=n.user_id WHERE u.username='pw_race' AND n.type=2 GROUP BY u.auth_version",
+        )
+        == "2\t1"
+    )

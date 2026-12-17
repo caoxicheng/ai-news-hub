@@ -2,11 +2,13 @@ from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.api.refresh_cookie import RefreshCookie
+from app.api.users import router as users_router
 from app.core.config import Settings
 from app.core.handlers import register_handlers
 from app.core.tokens import AccessTokens
@@ -20,6 +22,7 @@ def create_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         async with AsyncExitStack() as stack:
+            settings.avatar_dir.mkdir(parents=True, exist_ok=True)
             app.state.redis = build_redis(settings)
             stack.push_async_callback(app.state.redis.aclose)
             app.state.sessions = SessionStore(app.state.redis)
@@ -43,6 +46,14 @@ def create_app(settings: Settings) -> FastAPI:
     )
 
     app.state.trusted_origins = settings.trusted_origins
+    app.state.avatar_dir = settings.avatar_dir
+    app.state.password_change_limit = settings.password_change_limit
+    app.state.avatar_limit = settings.avatar_limit
+    app.mount(
+        "/uploads/avatars",
+        StaticFiles(directory=settings.avatar_dir, check_dir=False),
+        name="avatars",
+    )
     app.state.register_limit = settings.register_limit
     app.state.login_ip_limit = settings.login_ip_limit
     app.state.login_account_limit = settings.login_account_limit
@@ -65,6 +76,7 @@ def create_app(settings: Settings) -> FastAPI:
         )
     app.include_router(health_router)
     app.include_router(auth_router)
+    app.include_router(users_router)
     return app
 
 

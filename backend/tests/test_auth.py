@@ -112,6 +112,7 @@ def test_expired_token(auth):
     expired = jwt.encode(claims, auth.secret, algorithm="HS256")
     headers = {"Authorization": f"Bearer {expired}"}
     assert_error(auth.client.get("/optional", headers=headers), 401, 10002)
+    assert_error(auth.client.get("/api/v1/users/me", headers=headers), 401, 10002)
     auth.redis.hgetall.assert_not_awaited()
 
 
@@ -133,6 +134,7 @@ def test_revoked_session(auth):
 
 def test_disabled_user(auth):
     auth.row.status = 0
+    assert_error(auth.client.get("/api/v1/users/me", headers=auth.headers), 403, 10005)
     assert_error(auth.client.get("/required", headers=auth.headers), 403, 10005)
 
 
@@ -150,3 +152,40 @@ def test_unavailable_services(auth):
     auth.redis.hgetall.side_effect = None
     auth.db.execute.side_effect = OperationalError("SELECT", {}, Exception("private"))
     assert_error(auth.client.get("/required", headers=auth.headers), 503, 50001)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"nickname": None},
+        {"nickname": ""},
+        {"nickname": " \t　"},
+        {"nickname": "中" * 31},
+        {"nickname": 123},
+        {"nickname": "测试", "status": 0},
+        {"nickname": "测试", "id": "2"},
+        {"nickname": "测试", "auth_version": 1},
+        {"nickname": "测试", "username": "other"},
+    ],
+)
+def test_profile_rejects_invalid_fields(auth, payload):
+    response = auth.client.patch("/api/v1/users/me", headers=auth.headers, json=payload)
+    assert_error(response, 422, 40001)
+    assert auth.db.execute.await_count == 1
+    auth.db.commit.assert_not_awaited()
+
+
+def test_profile_requires_login(auth):
+    result = auth.client.patch("/api/v1/users/me", json={"nickname": "读者"})
+    assert_error(result, 401, 10001)
+    auth.db.execute.assert_not_awaited()
+
+
+def test_profile_rechecks_identity(auth):
+    auth.db.execute.return_value.rowcount = 0
+    result = auth.client.patch(
+        "/api/v1/users/me", headers=auth.headers, json={"nickname": "读者"}
+    )
+    assert_error(result, 401, 10007)
+    auth.db.commit.assert_not_awaited()

@@ -4,6 +4,19 @@ from fastapi import Request
 
 from app.core.errors import BusinessError, Error
 
+# 运行时由全局 CSRF 依赖校验，这里仅向 Swagger 声明请求头。
+CSRF_DOCS = {
+    "parameters": [
+        {
+            "in": "header",
+            "name": "X-CSRF-Protection",
+            "required": True,
+            "schema": {"type": "string", "enum": ["1"], "default": "1"},
+        }
+    ]
+}
+
+
 COOKIE_WRITES = {
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/refresh"),

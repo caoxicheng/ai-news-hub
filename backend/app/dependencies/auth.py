@@ -22,6 +22,7 @@ class AuthenticatedUser:
     """仅向业务层传递已经验证的用户身份。"""
 
     id: int
+    auth_version: int
 
 
 async def get_optional_user(
@@ -57,7 +58,7 @@ async def get_optional_user(
         raise BusinessError(Error.ACCOUNT_DISABLED)
     if user.auth_version != claims.auth_version:
         raise BusinessError(Error.SESSION_EXPIRED)
-    return AuthenticatedUser(id=user.id)
+    return AuthenticatedUser(id=user.id, auth_version=user.auth_version)
 
 
 async def get_current_user(

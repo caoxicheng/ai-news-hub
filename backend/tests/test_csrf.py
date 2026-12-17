@@ -16,10 +16,6 @@ def client():
 
     app.dependency_overrides[get_session] = lambda: None
 
-    @app.put("/api/v1/users/me/password")
-    async def write_cookie():
-        return {"ok": True}
-
     with TestClient(app, base_url=ORIGIN) as browser:
         yield browser
 
@@ -40,7 +36,9 @@ def test_cookie_writes(client, method, path):
     assert denied.headers["Cache-Control"] == "no-store"
     assert denied.headers["X-Request-ID"]
     allowed = client.request(method, path + "?source=h5", headers=HEADERS)
-    expected = {"login": 422, "refresh": 400}.get(path.split("/")[-1], 200)
+    expected = {"login": 422, "refresh": 400, "password": 401}.get(
+        path.split("/")[-1], 200
+    )
     assert allowed.status_code == expected
     assert allowed.headers["Cache-Control"] == "no-store"
 

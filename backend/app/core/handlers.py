@@ -78,7 +78,10 @@ def register_handlers(app: FastAPI) -> None:
             response = error_response(Error.INTERNAL)
         response.headers["X-Request-ID"] = request.state.request_id
         path = application_path(request)
-        if path.startswith("/api/v1/auth/") or path == "/api/v1/users/me/password":
+        if path.startswith("/api/v1/auth/") or path in {
+            "/api/v1/users/me",
+            "/api/v1/users/me/password",
+        }:
             response.headers["Cache-Control"] = "no-store"
         return response
 
