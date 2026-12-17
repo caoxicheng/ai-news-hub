@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     debug: bool = False
     avatar_dir: Path = BACKEND_DIR / "uploads" / "avatars"
     password_change_limit: int = Field(default=5, ge=1)
+    view_limit: int = Field(default=60, ge=1)
     avatar_limit: int = Field(default=5, ge=1)
     register_limit: int = Field(default=10, ge=1)
     login_ip_limit: int = Field(default=30, ge=1)

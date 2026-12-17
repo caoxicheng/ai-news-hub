@@ -50,6 +50,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.trusted_origins = settings.trusted_origins
     app.state.avatar_dir = settings.avatar_dir
     app.state.password_change_limit = settings.password_change_limit
+    app.state.view_limit = settings.view_limit
     app.state.avatar_limit = settings.avatar_limit
     app.mount(
         "/uploads/avatars",

@@ -1,7 +1,8 @@
+import asyncio
 import base64
 import json
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,6 +16,7 @@ from app.repositories.news import list_statement
 from app.schemas.news import NewsListItem, NewsQuery
 from app.services.news import make_page
 from app.services.news_cursor import decode_cursor
+from app.services.views import record_view
 
 PATH = "/api/v1/news"
 
@@ -113,3 +115,35 @@ def test_empty_hot_news(client):
     redis.get.return_value = "[]"
     assert client.get(PATH + "/hot").json()["data"] == []
     db.execute.assert_awaited_once()
+
+
+@pytest.mark.parametrize("invalid", ["0", "-1", "abc", str(2**64)])
+@pytest.mark.parametrize("suffix", ["", "/related"])
+def test_bad_detail_id(client, invalid, suffix):
+    response = client.get(f"{PATH}/{invalid}{suffix}")
+    assert response.status_code == 422 and response.json()["code"] == 40001
+
+
+def test_detail_invalid_token_is_not_guest(client):
+    response = client.get(PATH + "/10001", headers={"Authorization": "Basic invalid"})
+    assert response.status_code == 401 and response.json()["code"] == 10004
+
+
+def test_view_rejects_invalid_credentials(client):
+    result = client.post(
+        PATH + "/10001/views", headers={"Authorization": "Basic invalid"}
+    )
+    assert result.status_code == 401 and result.json()["code"] == 10004
+
+
+def test_view_missing_settings(caplog):
+    session = MagicMock(spec=AsyncSession)
+    with (
+        patch("app.repositories.history.lock_history_setting", return_value=None),
+        patch("app.repositories.news.increment_views", return_value=True) as increment,
+        patch("app.repositories.history.upsert_view") as upsert,
+    ):
+        asyncio.run(record_view(session, 10001, 42))
+    increment.assert_awaited_once_with(session, 10001)
+    upsert.assert_not_awaited()
+    assert "用户设置缺失" in caplog.text

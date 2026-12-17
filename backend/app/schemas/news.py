@@ -15,7 +15,7 @@ class NewsQuery(BaseModel):
         return value.strip() if isinstance(value, str) else value
 
 
-class NewsListItem(BaseModel):
+class NewsFields(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
 
     id: str = Field(pattern=r"^[1-9][0-9]{0,19}$")
@@ -24,5 +24,19 @@ class NewsListItem(BaseModel):
     summary: str | None
     cover_images: list[str]
     source: str
-    view_count: int = Field(ge=0)
     published_at: datetime
+
+
+class NewsListItem(NewsFields):
+    view_count: int = Field(ge=0)
+
+
+class PublicArticle(NewsFields):
+    """只允许缓存与用户无关的稳定字段。"""
+
+    content: str
+
+
+class NewsDetail(PublicArticle):
+    view_count: int = Field(ge=0)
+    is_favorited: bool

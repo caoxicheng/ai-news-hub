@@ -72,7 +72,7 @@ H5 默认经同源代理发送请求，也可配置可信跨域直连。登录�
 | NEWS-003 | GET /news/hot | 公开 | 无 | NewsListItem 数组，view_count、id 双降序，最多 20 条 |
 | NEWS-004 | GET /news/{news_id} | 可选 | 路径新闻 ID | NewsListItem 加 content、is_favorited。游客为 false。不存在或下架 30001。读取不计数 |
 | NEWS-005 | GET /news/{news_id}/related | 公开 | 路径新闻 ID | NewsListItem 数组，同类最新 5 条，排除自身。当前新闻失效 30001，分类禁用返回 [] |
-| NEWS-006 | POST /news/{news_id}/views | 可选 | 路径新闻 ID | null。重新校验已发布，失败 30001。成功计一次 PV，按设置写个人历史。结果不明不重试 |
+| NEWS-006 | POST /news/{news_id}/views | 可选 | 路径新闻 ID | null。重新校验已发布，失败 30001。成功计一次 PV，按设置写个人历史。默认每分钟 60 次，游客按 IP、登录用户按账号。结果不明不重试 |
 
 category_id 是正整数。keyword 去除首尾空格后 1～50 字符，按标题字面包含匹配，可组合筛选。公开列表只展示启用分类的已发布新闻。分类禁用后仍可打开已发布原文。NewsListItem 如下，summary 可空，cover_images 长度为 0、1、3。详情正文为 Markdown。
 
