@@ -1,5 +1,7 @@
 from fastapi import Request
 from redis.asyncio import Redis
+from redis.asyncio.retry import Retry
+from redis.backoff import NoBackoff
 
 from app.core.config import Settings
 
@@ -13,6 +15,8 @@ def build_redis(settings: Settings) -> Redis:
         socket_connect_timeout=2,
         socket_timeout=2,
         max_connections=20,
+        # 轮换结果未知时，自动重发旧令牌会触发重放保护。
+        retry=Retry(NoBackoff(), 0),
     )
 
 

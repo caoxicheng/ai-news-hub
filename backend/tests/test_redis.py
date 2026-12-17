@@ -1,3 +1,4 @@
+import asyncio
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -5,7 +6,19 @@ from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError
 
 from app.core.config import Settings
+from app.core.errors import BusinessError, Error
+from app.core.tokens import new_refresh_token
 from app.main import create_app
+from app.services.sessions import SessionStore
+
+
+def test_redis_outage_is_not_a_login_failure():
+    redis = AsyncMock()
+    redis.mget.side_effect = ConnectionError("private")
+    with pytest.raises(BusinessError) as exc:
+        asyncio.run(SessionStore(redis).for_refresh(new_refresh_token()))
+    assert exc.value.error is Error.UNAVAILABLE
+    redis.mget.assert_awaited_once()
 
 
 def test_shared_client_without_mysql():

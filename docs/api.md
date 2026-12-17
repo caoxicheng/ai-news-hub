@@ -35,6 +35,8 @@ Query 接受可选 cursor 和 page_size（整数 1～50，默认 10）。首请�
 
 ## 1. 认证
 
+H5 经同源代理发送请求。登录、刷新、退出和修改密码均需携带 `X-CSRF-Protection: 1`，浏览器自动发送的 `Origin` 必须与可信来源之一完全一致。两个头都只能出现一次。来源缺失、为 null、不匹配或自定义头不合规时返回 HTTP 403、业务码 10008。注册不自动登录，不设置刷新 Cookie。认证与改密响应使用 `Cache-Control: no-store`。
+
 | ID | 方法与路径 | 模式 | 输入 | 成功 data 与业务规则 |
 |---|---|---|---|---|
 | AUTH-001 | POST /auth/register | 公开 | username、password | 201，基础用户加 created_at。注册不自动登录。重复用户名 20001 |

@@ -97,6 +97,50 @@ uv run alembic check
 
 在 backend 目录执行 `uv run python -m pytest tests/test_passwords.py -q`，无需启动数据库。
 
+### JWT 访问令牌
+
+[访问令牌工具](backend/app/core/tokens.py) 使用 PyJWT 和固定的 HS256。开发时可用 `openssl rand -hex 32` 生成独立随机密钥，在 `backend/.env` 配置 `AI_NEWS_JWT_SECRET` 后重启。不要复用数据库密码、提交密钥或将它交给前端。未配置时 `app.state.access_tokens` 为 `None`，健康检查仍可使用，没有默认签名密钥。
+
+签发时调用 `issue`，传入用户 ID、会话 ID、认证版本与会话截止时间（Unix 秒）。返回令牌和实际有效秒数，最长 1800 秒。验证时调用 `verify`，通过后取得受签名保护的声明。令牌过期返回业务错误 10002，令牌无效返回 10004，会话截止后尝试签发返回 10007。
+
+JWT 内容可读，不放入密码、密码哈希、手机号或刷新令牌。执行 `uv run python -m pytest tests/test_tokens.py -q` 可使用临时随机密钥独立验证。
+
+### 路由认证依赖
+
+[认证依赖](backend/app/dependencies/auth.py) 按 JWT、Redis 会话、MySQL 账号状态和认证版本的顺序核对身份。通过后只向路由提供 `AuthenticatedUser.id`。登录、刷新、退出与业务路由仍待实现。
+
+| 路由场景 | 参数声明 | 未提交 Authorization |
+|---|---|---|
+| 新闻列表 | 无需认证依赖 | 正常访问 |
+| 新闻详情、浏览上报 | `user: Annotated[AuthenticatedUser \| None, Depends(get_optional_user)]` | 返回 None，可走游客流程 |
+| 收藏、个人资料 | `user: Annotated[AuthenticatedUser, Depends(get_current_user)]` | 401 / 10001 |
+
+两种认证依赖都会拒绝无效凭证。个人数据查询只使用认证所得的用户 ID。认证与业务层共享请求级数据库会话，身份查询可能已经隐式开启事务，业务层负责提交或回滚，避免重复开启事务。
+
+在 backend 目录执行 `uv run python -m pytest tests/test_auth.py -q`。测试路由只注册到测试应用，用临时密钥签发 JWT，模拟 Redis 与 MySQL 返回值。
+
+### 刷新令牌与 Cookie
+
+访问令牌由前端保存在内存中，通过 Bearer 请求头发送。刷新凭证由 `new_refresh_token()` 生成，使用 32 字节随机数。仅将 `refresh_digest()` 得到的 SHA-256 摘要用于 Redis 映射。不要把原始刷新凭证放入 JSON、日志或本地存储。
+
+[Cookie 工具](backend/app/api/refresh_cookie.py) 写入和清除时均使用 `/api/v1/auth` 路径，启用 HttpOnly、SameSite=Lax，省略 Domain。轮换时必须传入首次登录时确定的绝对截止时间。刷新不会延长七天期限。
+
+默认启用 Secure，生产 Compose 强制开启。仅用本机 HTTP 测试时可在 `backend/.env` 显式配置 `AI_NEWS_COOKIE_SECURE=false` 并重启。用 `uv run python -m pytest tests/test_refresh_cookie.py -q` 可独立测试 HTTPS、路径和清除行为。测试中的登录、退出和探测路由不对外提供。
+
+### Redis 会话管理
+
+[SessionStore](backend/app/services/sessions.py) 已挂载到 `app.state.sessions`。登录通过 `create` 创建独立会话，访问时先验 JWT，再用 `validate_access` 核对会话。刷新先用 `for_refresh` 定位会话，调用方核对 MySQL 账号和认证版本后才能调用 `rotate`。退出调用 `logout`，改密提交后调用 `revoke_older_versions` 清理旧版本。
+
+刷新令牌只能使用一次。并发刷新时至多一次轮换成功，重复使用会撤销该设备会话。前端需合并并发刷新，不能对结果未知的刷新请求自动重试。
+
+在 backend 目录运行 `uv run python -m pytest tests/redis_sessions.py -q` 可单独验证并发轮换、设备隔离和过期。需要 Docker，测试自动启动一个临时 Redis 7 容器并在结束时停止，不连接开发数据库。
+
+### Origin 与 CSRF 防护
+
+[全局请求依赖](backend/app/dependencies/csrf.py) 校验登录、刷新、退出和改密请求。浏览器发送的 Origin 必须精确匹配可信来源，前端还要设置 `X-CSRF-Protection: 1`。普通跨站表单无法自定义该头。项目采用同源代理，不开放跨域凭证访问。这项检查不替代登录认证，也不能防止同源脚本被攻破。
+
+默认信任 `http://localhost:5173` 和 `http://127.0.0.1:5173`。开发端口变动时在 backend/.env 用 JSON 数组覆盖 `AI_NEWS_TRUSTED_ORIGINS`，重启服务。生产 Compose 从 SITE_DOMAIN 生成唯一 HTTPS 来源。新增写入或清除 Cookie 的接口时同步更新 COOKIE_WRITES 和测试。当前仅测试应用注册了对应路由，联调时注意 HTTP 本地调试的 Secure 配置。
+
 ### 自动化检查
 
 在 backend 目录运行以下检查。
@@ -126,7 +170,9 @@ uv run ruff format --check .
 
 ### 本地配置练习
 
-在 `backend/` 下可参考 [.env.example](backend/.env.example) 新建 `.env`。同一项配置按进程环境变量、`backend/.env`、根目录 `.env`、代码默认值的顺序取值。配置文件路径由配置模块定位，与启动目录无关。
+在 `backend/` 下可参考 [.env.example](backend/.env.example) 新建 `.env`。模板只列出可配置项，不参与运行时加载。同一项配置按进程环境变量、`backend/.env`、根目录 `.env`、代码默认值的顺序取值。配置文件路径由配置模块定位，与启动目录无关。
+
+按默认开发环境启动时，根目录 `.env` 存放两个 MySQL 密码，后端只使用普通账号密码。`backend/.env` 只需保存独立的 `AI_NEWS_JWT_SECRET`，其余配置按需覆盖。不要用模板覆盖已有密钥。
 
 | 配置项 | 默认值 | 作用 |
 |---|---|---|

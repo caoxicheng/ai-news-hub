@@ -8,6 +8,7 @@ from starlette.exceptions import HTTPException
 
 from app.core.errors import BusinessError, Error
 from app.db.session import DatabaseUnavailable
+from app.dependencies.csrf import application_path
 from app.schemas.response import ErrorResponse
 
 logger = logging.getLogger(__name__)
@@ -72,6 +73,9 @@ def register_handlers(app: FastAPI) -> None:
             )
             response = error_response(Error.INTERNAL)
         response.headers["X-Request-ID"] = request.state.request_id
+        path = application_path(request)
+        if path.startswith("/api/v1/auth/") or path == "/api/v1/users/me/password":
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     @app.exception_handler(BusinessError)

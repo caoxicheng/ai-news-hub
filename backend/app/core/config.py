@@ -1,6 +1,7 @@
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -13,6 +14,7 @@ class Settings(BaseSettings):
         env_prefix="AI_NEWS_",
         extra="ignore",  # 忽略 Compose 专用字段，如 MySQL 管理员密码
         str_strip_whitespace=True,
+        hide_input_in_errors=True,
     )
 
     app_name: str = Field(default="AI掘金头条", min_length=1)
@@ -25,3 +27,29 @@ class Settings(BaseSettings):
 
     redis_host: str = Field(default="127.0.0.1", min_length=1)
     redis_port: int = Field(default=6380, ge=1, le=65535)
+
+    jwt_secret: SecretStr | None = Field(default=None, min_length=32)
+    cookie_secure: bool = True
+    trusted_origins: tuple[str, ...] = (
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    )
+
+    @field_validator("trusted_origins")
+    @classmethod
+    def validate_origins(cls, origins: tuple[str, ...]) -> tuple[str, ...]:
+        if not origins:
+            raise ValueError("至少配置一个可信来源")
+        for origin in origins:
+            url = urlsplit(origin)
+            if (
+                url.scheme not in {"http", "https"}
+                or not url.hostname
+                or url.username is not None
+                or "*" in origin
+                or any(c.isspace() for c in origin)
+                or origin != f"{url.scheme}://{url.netloc}"
+                or url.port == 0
+            ):
+                raise ValueError("可信来源只能包含协议、主机和可选端口")
+        return origins

@@ -38,6 +38,9 @@ services:
     restart: unless-stopped
     environment:
       AI_NEWS_DEBUG: "false"
+      AI_NEWS_COOKIE_SECURE: "true"
+      AI_NEWS_TRUSTED_ORIGINS: '["https://${SITE_DOMAIN:?缺少站点域名}"]'
+      AI_NEWS_JWT_SECRET: ${PROD_JWT_SECRET:?缺少生产 JWT 签名密钥}
       AI_NEWS_MYSQL_HOST: mysql
       AI_NEWS_MYSQL_PORT: "3306"
       AI_NEWS_MYSQL_DATABASE: ai_news_hub

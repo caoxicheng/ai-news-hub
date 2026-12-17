@@ -18,7 +18,7 @@ docker compose --env-file ".env.production" -f "compose.prod.yaml" exec backend 
 ## 首次准备
 
 1. 在单台 Linux 服务器安装 Docker Engine 和 Compose 插件，准备项目文件。将域名指向该服务器，允许访问 TCP 80 和 443。
-2. 在项目根目录将 [.env.production.example](../.env.production.example) 复制为 `.env.production`。填写纯域名和两个不同的随机密码，可分别用 `openssl rand -hex 32` 生成。不要复用开发凭据。限制生产配置和私钥的读取权限，避免提交或打印解析后的配置。MySQL 密码仅在空数据卷初始化时设置。
+2. 在项目根目录将 [.env.production.example](../.env.production.example) 复制为 `.env.production`。填写纯域名、两个独立的 MySQL 密码和独立的 `PROD_JWT_SECRET`，可分别用 `openssl rand -hex 32` 生成。所有后端实例使用同一生产签名密钥，更换后旧访问令牌会失效。不要复用开发凭据。限制生产配置和私钥的读取权限，避免提交或打印解析后的配置。MySQL 密码仅在空数据卷初始化时设置。
 3. 将域名对应的完整证书链和私钥放在 `TLS_DIR` 下，文件名分别为 `fullchain.pem` 和 `privkey.pem`。使用实际文件或容器内可解析的链接。证书申请及续期由服务器负责。这里默认使用已有证书。
 4. 当前可设 `WEB_ROOT=./deploy/preview` 验证部署。正式发布时将 H5 构建产物上传到 `frontend/dist/`，确认有 `index.html` 后恢复默认值。目录路径相对于项目根目录。不要把项目根目录或含有密钥的目录作为静态目录。
 
@@ -55,4 +55,4 @@ curl -fsS "https://news.example.com/health"
 
 ## 待功能完成后补齐
 
-当前支持后端存活、MySQL 和 Redis 连接检查及独立的 Alembic 迁移。每次发布只执行一次迁移，失败时停止发布并核对实际结构。React 构建、模拟新闻导入与登录密钥配置会随对应模块补齐。正式对外开放前应完成业务验收、备份恢复演练和证书续期验证。
+当前支持后端存活、MySQL 和 Redis 连接检查及独立的 Alembic 迁移。每次发布只执行一次迁移，失败时停止发布并核对实际结构。React 构建、模拟新闻导入与登录接口会随对应模块补齐。正式对外开放前应完成业务验收、备份恢复演练和证书续期验证。

@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
+from typing import Annotated
 
-from fastapi import Request
+from fastapi import Depends, Request
 from sqlalchemy import URL
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
@@ -35,10 +36,20 @@ def build_engine(settings: Settings) -> AsyncEngine:
     )
 
 
-async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
+async def get_optional_session(request: Request) -> AsyncIterator[AsyncSession | None]:
+    """按请求共享会话，仅在执行 SQL 时取连接。"""
     factory = request.app.state.session_factory
     if factory is None:
-        raise DatabaseUnavailable
+        yield None
+        return
     # 这里只管理会话生命周期，业务层决定何时提交事务。
     async with factory() as session:
         yield session
+
+
+async def get_session(
+    session: Annotated[AsyncSession | None, Depends(get_optional_session)],
+) -> AsyncSession:
+    if session is None:
+        raise DatabaseUnavailable
+    return session
