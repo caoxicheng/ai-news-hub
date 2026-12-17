@@ -616,3 +616,172 @@ def test_favorite_count(services):
         query(mysql, "UPDATE news SET status=1 WHERE id=10155")
     with patch("app.repositories.favorites.count_favorites", side_effect=OSError):
         assert client.get(path, headers=first).status_code == 503
+
+
+HISTORY = "/api/v1/users/me/history"
+
+
+def test_history_list(services):
+    client, mysql = services
+    asyncio.run(seed(client.app.state.test_settings, notices=False))
+    uid, first = view_reader(client, "history_first")
+    _, second = view_reader(client, "history_second")
+    assert client.get(HISTORY).status_code == 401
+    assert client.get(HISTORY, headers=first).json()["data"] == {
+        "items": [],
+        "page_size": 10,
+        "has_more": False,
+        "next_cursor": None,
+    }
+    for size in (0, 51):
+        assert (
+            client.get(HISTORY, headers=first, params={"page_size": size}).status_code
+            == 422
+        )
+    detail = PATH + "/10161"
+    before = client.get(detail).json()["data"]["view_count"]
+    for auth in (first, second, first):
+        assert client.post(detail + "/views", headers=auth).status_code == 200
+    query(mysql, f"UPDATE user_settings SET history_enabled=0 WHERE user_id={uid}")
+    response = client.get(HISTORY, headers=first)
+    assert response.headers["cache-control"] == "private, no-store"
+    (item,) = response.json()["data"]["items"]
+    assert item["news_id"] == "10161" and item["view_count"] == 2
+    assert item["news"]["view_count"] == before + 3
+    assert item["first_viewed_at"] < item["last_viewed_at"]
+    assert "content" not in item["news"]
+    (other,) = client.get(HISTORY, headers=second, params={"user_id": uid}).json()[
+        "data"
+    ]["items"]
+    assert other["view_count"] == 1 and other["id"] != item["id"]
+    with patch("app.repositories.history.list_history", side_effect=OSError):
+        assert client.get(HISTORY, headers=first).status_code == 503
+
+
+def test_history_cursor_and_visibility(services):
+    client, mysql = services
+    asyncio.run(seed(client.app.state.test_settings, notices=False))
+    uid, first = view_reader(client, "history_pages")
+    _, second = view_reader(client, "history_other")
+    for news_id, micros in [(10162, 123457), (10163, 123457), (10164, 123456)]:
+        query(
+            mysql,
+            f"""INSERT INTO browsing_history (user_id,news_id,created_at,last_viewed_at)
+        VALUES ({uid},{news_id},'2026-01-01','2026-01-02 00:00:00.{micros}')""",
+        )
+    query(mysql, "UPDATE news SET status=0 WHERE id=10163")
+    query(mysql, "UPDATE categories SET is_enabled=0 WHERE id=104")
+    try:
+        params = {"page_size": 1}
+        for expected in ("10163", "10162", "10164"):
+            page = client.get(HISTORY, headers=first, params=params).json()["data"]
+            (item,) = page["items"]
+            assert item["news_id"] == expected
+            if expected == "10163":
+                assert not item["is_available"] and item["news"] is None
+                assert item["last_viewed_at"] == "2026-01-02T00:00:00.123457Z"
+                for auth, token in [
+                    (second, page["next_cursor"]),
+                    (first, "!!!"),
+                    (first, ""),
+                ]:
+                    invalid = client.get(
+                        HISTORY, headers=auth, params={"cursor": token}
+                    )
+                    assert (
+                        invalid.status_code == 400 and invalid.json()["code"] == 40005
+                    )
+            else:
+                assert item["is_available"] and item["news"]["id"] == expected
+            if expected == "10164":
+                assert not page["has_more"] and page["next_cursor"] is None
+            else:
+                assert page["has_more"] and page["next_cursor"]
+                params["cursor"] = page["next_cursor"]
+    finally:
+        query(mysql, "UPDATE news SET status=1 WHERE id=10163")
+        query(mysql, "UPDATE categories SET is_enabled=1 WHERE id=104")
+
+
+def test_delete_history_item(services):
+    client, mysql = services
+    asyncio.run(seed(client.app.state.test_settings, notices=False))
+    uid, first = view_reader(client, "hist_delete")
+    _, second = view_reader(client, "hist_keep")
+    path = HISTORY + "/10165"
+    detail = PATH + "/10165"
+    assert client.delete(path).status_code == 401
+    assert client.delete(HISTORY + "/0", headers=first).status_code == 422
+    assert client.put(FAVORITES + "/10165", headers=first).status_code == 201
+    for auth in (first, first, second):
+        assert client.post(detail + "/views", headers=auth).status_code == 200
+    assert client.post(PATH + "/10166/views", headers=first).status_code == 200
+    before = client.get(detail, headers=first).json()["data"]
+    for _ in range(2):
+        response = client.delete(path, headers=first)
+        assert response.status_code == 200
+        assert response.json() == {"code": 0, "message": "删除成功", "data": None}
+    (remaining,) = client.get(HISTORY, headers=first).json()["data"]["items"]
+    assert remaining["news_id"] == "10166"
+    (other,) = client.get(HISTORY, headers=second).json()["data"]["items"]
+    assert other["news_id"] == "10165" and other["view_count"] == 1
+    after = client.get(detail, headers=first).json()["data"]
+    assert after["is_favorited"] and after["view_count"] == before["view_count"]
+    assert client.post(detail + "/views", headers=first).status_code == 200
+    latest = client.get(HISTORY, headers=first).json()["data"]["items"][0]
+    assert latest["news_id"] == "10165" and latest["view_count"] == 1
+    assert latest["first_viewed_at"] == latest["last_viewed_at"]
+    query(mysql, f"UPDATE user_settings SET history_enabled=0 WHERE user_id={uid}")
+    query(mysql, "UPDATE news SET status=0 WHERE id=10165")
+    try:
+        assert client.delete(path, headers=first).status_code == 200
+        assert client.get(HISTORY, headers=first).json()["data"]["items"] == [remaining]
+    finally:
+        query(mysql, "UPDATE news SET status=1 WHERE id=10165")
+
+
+def test_clear_history(services):
+    from app.repositories import history
+
+    client, mysql = services
+    asyncio.run(seed(client.app.state.test_settings, notices=False))
+    uid, first = view_reader(client, "hist_clear")
+    _, second = view_reader(client, "hist_other")
+    detail = PATH + "/10167"
+    assert client.delete(HISTORY).status_code == 401
+    assert client.put(FAVORITES + "/10167", headers=first).status_code == 201
+    for auth in (first, second):
+        assert client.post(detail + "/views", headers=auth).status_code == 200
+    assert client.post(PATH + "/10168/views", headers=first).status_code == 200
+    before = client.get(detail, headers=first).json()["data"]
+    query(mysql, f"UPDATE user_settings SET history_enabled=0 WHERE user_id={uid}")
+
+    original = history.clear_history
+
+    async def fail_after_delete(session, user_id):
+        await original(session, user_id)
+        raise OSError
+
+    with patch.object(history, "clear_history", fail_after_delete):
+        assert client.delete(HISTORY, headers=first).status_code == 503
+    assert len(client.get(HISTORY, headers=first).json()["data"]["items"]) == 2
+    for _ in range(2):
+        response = client.delete(HISTORY, headers=first)
+        assert response.status_code == 200
+        assert response.json() == {"code": 0, "message": "清空成功", "data": None}
+        assert client.get(HISTORY, headers=first).json()["data"]["items"] == []
+    (other,) = client.get(HISTORY, headers=second).json()["data"]["items"]
+    assert other["news_id"] == "10167"
+    after = client.get(detail, headers=first).json()["data"]
+    assert after["is_favorited"] and after["view_count"] == before["view_count"]
+    assert client.post(detail + "/views", headers=first).status_code == 200
+    assert client.get(HISTORY, headers=first).json()["data"]["items"] == []
+    query(mysql, f"UPDATE user_settings SET history_enabled=1 WHERE user_id={uid}")
+    assert client.post(detail + "/views", headers=first).status_code == 200
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        clear = pool.submit(client.delete, HISTORY, headers=first)
+        report = pool.submit(client.post, detail + "/views", headers=first)
+        assert clear.result().status_code == report.result().status_code == 200
+    items = client.get(HISTORY, headers=first).json()["data"]["items"]
+    assert [i["view_count"] for i in items] in ([], [1])
+    assert client.get(detail).json()["data"]["view_count"] == before["view_count"] + 3

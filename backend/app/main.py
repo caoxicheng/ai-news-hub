@@ -9,6 +9,7 @@ from app.api.auth import router as auth_router
 from app.api.categories import router as categories_router
 from app.api.favorites import router as favorites_router
 from app.api.health import router as health_router
+from app.api.history import router as history_router
 from app.api.news import router as news_router
 from app.api.refresh_cookie import RefreshCookie
 from app.api.users import router as users_router
@@ -93,6 +94,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(users_router)
     app.include_router(favorites_router)
+    app.include_router(history_router)
     app.include_router(categories_router)
     app.include_router(news_router)
     return app
