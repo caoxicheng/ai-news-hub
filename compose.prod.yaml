@@ -64,9 +64,16 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", ".venv/bin/python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/db', timeout=6).close()"]
+      test:
+        - CMD
+        - .venv/bin/python
+        - -c
+        - |
+          from urllib.request import urlopen
+          for dependency in ("db", "redis"):
+              urlopen(f"http://127.0.0.1:8000/health/{dependency}", timeout=6).close()
       interval: 15s
-      timeout: 8s
+      timeout: 13s
       retries: 4
       start_period: 10s
 

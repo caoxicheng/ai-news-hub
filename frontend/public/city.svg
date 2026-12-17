@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300">
+<defs>
+ <linearGradient id="sky" x2=".9" y2=".6"><stop stop-color="#172963"/><stop offset=".56" stop-color="#2854c8"/><stop offset="1" stop-color="#71baff"/></linearGradient>
+ <linearGradient id="veil"><stop stop-color="#112970" stop-opacity=".97"/><stop offset=".55" stop-color="#143688" stop-opacity=".76"/><stop offset="1" stop-color="#2449ac" stop-opacity="0"/></linearGradient>
+ <pattern id="glass" width="11" height="15" patternUnits="userSpaceOnUse"><rect width="11" height="15" fill="#315abe"/><rect width="7" height="9" fill="#76baff"/></pattern>
+ <pattern id="lit" width="32" height="34" patternUnits="userSpaceOnUse"><rect width="26" height="28" fill="#ffcf79"/><path d="M12 0v28M0 20h26" stroke="#e9a756" stroke-width="2"/></pattern>
+ <pattern id="stars" width="101" height="61" patternUnits="userSpaceOnUse"><circle cx="20" cy="10" r="1" fill="white"/><circle cx="81" cy="37" r=".7" fill="white"/></pattern>
+</defs>
+<path fill="url(#sky)" d="M0 0h720v300H0z"/><path fill="url(#stars)" d="M0 0h720v300H0z"/>
+<g fill="#fff5c6"><circle cx="549" cy="74" r="35"/><circle cx="549" cy="74" r="49" opacity=".13"/><circle cx="549" cy="74" r="68" opacity=".07"/></g>
+<g fill="#bef0ff" opacity=".55"><path d="M405 92h150l-58-5-22-5zM590 58h111l-40-4-12-5zM450 65h90l-48-5z"/></g>
+<path fill="#3560c2" d="M243 210h45v-82h26V94h33v53h29v-35h46V72h12v-9h23v45h22v25h17v-16h37v35h64v-44h52V89h27v34h10V76h34v224H243z"/>
+<path fill="url(#glass)" d="M428 81h21v96h-21zM380 124h31v58h-31zM689 85h24v35h-24z"/>
+<path fill="#203e98" d="M0 218l100-34 150 34 184-50 176 20 110-41v153H0z"/>
+<g transform="translate(0,2)">
+<path d="M468 183l163-74 89 30v150H468z" fill="#14327e"/>
+<path d="M631 109v177h89V139z" fill="#081f61"/>
+<path fill="#7eb9ff" d="M456 180l175-82 89 29v9l-89-28-175 81z"/>
+<path fill="#3763d0" d="M456 189l175-81v10l-175 80z"/>
+<path fill="url(#lit)" d="M486 195l130-58v51l-130 43zM487 244l129-39v51l-129 17z"/>
+<path fill="#ed9352" d="M649 136l61 19v48l-61-16zm0 70 61 12v48l-61-9z"/>
+<path stroke="#162a69" stroke-width="6" d="M669 139v127m20-120v120"/>
+<path fill="#699afa" d="M451 235l180-51 89 20v8l-89-20-180 52zM439 276l192-23 89 12v6l-89-10-192 22z"/>
+<path fill="#0a215a" d="M0 291l430-12 200-12 90 8v25H0z"/>
+</g>
+<g fill="#102967"><path d="M440 289v-80h7v80z"/><ellipse cx="442" cy="206" rx="33" ry="56"/><ellipse cx="414" cy="220" rx="27" ry="39"/><ellipse cx="466" cy="225" rx="22" ry="31"/><ellipse cx="705" cy="278" rx="55" ry="15"/><ellipse cx="524" cy="280" rx="28" ry="10"/></g>
+<path fill="url(#veil)" d="M0 0h720v300H0z"/>
+</svg>

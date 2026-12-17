@@ -1,0 +1,242 @@
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  align-items: start;
+}
+.feed {
+  min-width: 0;
+}
+.controls {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 22px 26px 0;
+  background: white;
+  border-radius: 18px 18px 0 0;
+}
+.controls form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #f3f5f9;
+  border: 1px solid #e9edf4;
+  border-radius: 12px;
+  height: 44px;
+  color: #8792a6;
+  padding: 0 16px;
+}
+.controls form:focus-within {
+  border-color: var(--blue);
+}
+.controls form input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  font-size: 15px;
+}
+.controls form button:last-child {
+  color: var(--blue);
+  font-weight: 600;
+  border-left: 1px solid #dce1ec;
+  padding-left: 16px;
+}
+.tabs {
+  display: flex;
+  overflow: auto;
+  scrollbar-width: none;
+  gap: 24px;
+  white-space: nowrap;
+}
+.tabs button {
+  position: relative;
+  color: #5f697e;
+  height: 64px;
+  font-size: 16px;
+  flex: none;
+}
+.tabs button[aria-pressed='true'] {
+  color: var(--blue);
+  font-weight: 750;
+}
+.tabs button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  background: currentColor;
+  bottom: 7px;
+  width: 19px;
+  height: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 3px;
+}
+.lead {
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 6px 26px 4px;
+  min-height: 254px;
+  color: white;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #142f79 url(/city.svg) center right/cover no-repeat;
+  padding: 30px 32px;
+}
+.lead div {
+  max-width: 67%;
+}
+.lead h1 {
+  font-size: clamp(23px, 2.2vw, 30px);
+  line-height: 1.45;
+  letter-spacing: 0.3px;
+  margin: 15px 0 21px;
+  text-wrap: balance;
+  text-shadow: 0 1px 10px #11287045;
+}
+.lead small {
+  margin-left: 6px;
+  font-size: 12px;
+  color: #d4e4ff;
+}
+.lead strong {
+  font-size: 12px;
+  background: #ffe29e;
+  color: #593a12;
+  padding: 5px 10px;
+  letter-spacing: 1px;
+  border-radius: 5px;
+}
+.lead :global(.meta) {
+  max-width: 100%;
+  color: #deebff;
+}
+.open {
+  position: absolute;
+  right: 16px;
+  bottom: 15px;
+  background: #ffffff27;
+  border: 1px solid #fff6;
+  border-radius: 50%;
+  box-sizing: content-box;
+  padding: 7px;
+}
+.side {
+  border-radius: 18px;
+  background: white;
+  border: 1px solid var(--line);
+  padding: 0 21px 12px;
+}
+.hotTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 69px;
+  border-bottom: 1px solid var(--line);
+}
+.hotTitle h2 {
+  margin-right: auto;
+}
+.hotTitle a,
+.hotTitle small {
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+}
+:global(.panel) > .hotTitle {
+  padding: 0 24px;
+}
+.ranked {
+  display: flex;
+  gap: 10px;
+  align-items: start;
+  font-size: 15px;
+  line-height: 1.55;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 500;
+}
+.ranked:last-child {
+  border-bottom: 0;
+}
+.ranked em {
+  flex: none;
+  width: 20px;
+}
+.ranked:nth-child(2) em {
+  color: #f3483c;
+}
+.ranked:nth-child(3) em {
+  color: #ff792e;
+}
+.ranked:nth-child(4) em {
+  color: #f1aa21;
+}
+.ranked:hover,
+.hotTitle a:hover,
+.tabs button:hover {
+  color: var(--blue);
+}
+@media (max-width: 960px) {
+  .grid {
+    display: block;
+  }
+  .side {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .controls {
+    padding: 6px 16px 0;
+  }
+  .controls form {
+    height: 40px;
+    padding: 0 13px;
+  }
+  .tabs {
+    gap: 22px;
+    margin-right: -16px;
+    padding-right: 16px;
+  }
+  .tabs button {
+    height: 55px;
+  }
+  .lead {
+    margin: 5px 16px 2px;
+    min-height: 190px;
+    padding: 21px 18px;
+    background-position: 80% center;
+    border-radius: 13px;
+  }
+  .lead:before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, #102c828c, #142a6222);
+    z-index: -1;
+  }
+  .lead div {
+    max-width: 76%;
+  }
+  .lead h1 {
+    font-size: 20px;
+    line-height: 1.45;
+    margin: 10px 0 13px;
+  }
+  .lead :global(.meta) {
+    font-size: 11px;
+    gap: 8px;
+  }
+  .lead strong {
+    font-size: 11px;
+    padding: 4px 7px;
+  }
+  .open {
+    width: 17px;
+    height: 17px;
+    right: 10px;
+    bottom: 11px;
+    padding: 5px;
+  }
+}

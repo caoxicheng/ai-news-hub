@@ -48,6 +48,7 @@ async def get_hot_news(
 
 @router.get(
     "/{news_id}",
+    openapi_extra={"security": [{}]},
     summary="获取新闻详情",
     responses={
         code: {"model": ErrorResponse} for code in (401, 403, 404, 422, 500, 503)
@@ -86,6 +87,7 @@ async def get_related_news(
 
 @router.post(
     "/{news_id}/views",
+    openapi_extra={"security": [{}]},
     summary="上报一次新闻浏览",
     responses={
         code: {"model": ErrorResponse} for code in (401, 403, 404, 422, 429, 500, 503)

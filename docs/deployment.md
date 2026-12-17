@@ -20,7 +20,7 @@ docker compose --env-file ".env.production" -f "compose.prod.yaml" exec backend 
 1. 在单台 Linux 服务器安装 Docker Engine 和 Compose 插件，准备项目文件。将域名指向该服务器，允许访问 TCP 80 和 443。
 2. 在项目根目录将 [.env.production.example](../.env.production.example) 复制为 `.env.production`。填写纯域名、两个独立的 MySQL 密码和独立的 `PROD_JWT_SECRET`，可分别用 `openssl rand -hex 32` 生成。所有后端实例使用同一生产签名密钥，更换后旧访问令牌会失效。不要复用开发凭据。限制生产配置和私钥的读取权限，避免提交或打印解析后的配置。MySQL 密码仅在空数据卷初始化时设置。
 3. 将域名对应的完整证书链和私钥放在 `TLS_DIR` 下，文件名分别为 `fullchain.pem` 和 `privkey.pem`。使用实际文件或容器内可解析的链接。证书申请及续期由服务器负责。这里默认使用已有证书。
-4. 当前可设 `WEB_ROOT=./deploy/preview` 验证部署。正式发布时将 H5 构建产物上传到 `frontend/dist/`，确认有 `index.html` 后恢复默认值。目录路径相对于项目根目录。不要把项目根目录或含有密钥的目录作为静态目录。
+4. 在构建机进入 `frontend` 执行 `pnpm install --frozen-lockfile` 和 `pnpm build`。将完整 dist 产物上传到服务器的 `frontend/dist/`，确认有 `index.html`、`assets/`、`images/` 及根目录 SVG。也可以临时设 `WEB_ROOT=./deploy/preview` 排查代理问题。目录路径相对于项目根目录。不要把项目根目录或含有密钥的目录作为静态目录。
 
 ## 浏览器访问方式
 
@@ -54,7 +54,7 @@ docker compose --env-file ".env.production" -f "compose.prod.yaml" ps
 docker compose --env-file ".env.production" -f "compose.prod.yaml" exec web nginx -t
 ```
 
-首次启动会创建独立数据库和普通账号。后端的健康检查通过 MySQL 只读查询后，才会启动 Nginx。用实际域名替换下方示例。
+首次启动会创建独立数据库和普通账号。后端的健康检查通过 MySQL 只读查询和 Redis PING 后，才会启动 Nginx。用实际域名替换下方示例。
 
 ```sh
 curl -I "http://news.example.com/"
@@ -70,6 +70,6 @@ curl -fsS "https://news.example.com/health"
 - 更新应用或环境文件后重复启动与验收步骤。只更换证书内容时先执行上面的 `nginx -t`，通过后执行 `docker compose --env-file ".env.production" -f "compose.prod.yaml" exec web nginx -s reload`。
 - 不要删除生产数据卷。数据库结构发生变化时，回退应用前要确认旧版本兼容当前表结构。
 
-## 待功能完成后补齐
+## 发布核对
 
-当前支持后端存活、MySQL 和 Redis 连接检查及独立的 Alembic 迁移。每次发布只执行一次迁移，失败时停止发布并核对实际结构。React 构建将在前端阶段补齐。[模拟新闻导入](../README.md#本地新闻模拟数据)仅用于本地开发，不在生产发布时执行。正式对外开放前应完成业务验收、备份恢复演练和证书续期验证。
+当前支持后端存活、MySQL 和 Redis 连接检查及独立的 Alembic 迁移。每次发布只执行一次迁移，失败时停止发布并核对实际结构。发布后直接访问一条 `/news/{id}` 深链接，核对静态资源和接口。新数据库需要单独准备可发布内容。[模拟新闻导入](../README.md#本地新闻模拟数据)仅用于本地开发，不在生产发布时执行。正式对外开放前应完成业务验收、备份恢复演练和证书续期验证。

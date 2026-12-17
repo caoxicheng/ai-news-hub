@@ -4,6 +4,10 @@
 
 **后端 0.1.0** 已实现首版 [29 个业务接口](docs/api.md)，覆盖认证、个人资料、新闻、收藏、浏览历史、站内消息和用户设置。另提供应用存活检查、MySQL 和 Redis 异步连接检查。首版 Alembic 迁移已覆盖 7 张业务表。AI 问答安排在第二阶段。
 
+## React H5
+
+在后端启动后，进入 `frontend` 运行 `pnpm install --frozen-lockfile` 和 `pnpm dev`，访问 [本地首页](http://localhost:5173/)。[前端说明](frontend/README.md)介绍页面、登录态和构建流程。[验收记录](docs/acceptance.md)列出接口、部署及浏览器检查范围。
+
 ## 用户注册
 
 启动 MySQL、Redis 和后端，确认迁移到最新版本。打开 [Swagger](http://127.0.0.1:8000/docs)，选择 `POST /api/v1/auth/register`，只提交 `username` 和 `password`。用户名为 4～20 位 ASCII 字母、数字、下划线，密码为 15～128 个字符。请使用独立的测试密码。Swagger 的成功请求会在当前库创建真实账号。
@@ -397,8 +401,8 @@ uv run ruff format --check .
 | H5 发什么请求，如何解析响应和错误？ | [接口契约](docs/api.md) |
 | 如何验证异常、并发和前端交互？ | [测试场景](docs/test-cases.md) |
 
-## 工程计划
+## 工程结构
 
-同一项目根目录下，`docs/` 保存设计文档，`backend/` 用 uv 管理 Python 依赖。后续 `frontend/` 用 pnpm 管理 React 应用。Compose 管理 MySQL 和 Redis，后端已接入两项服务。
+同一项目根目录下，`docs/` 保存设计文档，`backend/` 用 uv 管理 Python 依赖。`frontend/` 用 pnpm 管理 React 应用。Compose 管理 MySQL 和 Redis，后端已接入两项服务。
 
 建议先打通注册 → 登录 → 查询设置，验证身份和事务边界。再导入模拟新闻，打通详情 → 浏览上报 → 收藏 → 个人中心。最后验证多设备退出、缓存失效和并发写入。
