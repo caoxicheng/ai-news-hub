@@ -1,9 +1,13 @@
 from typing import Literal
 
-from pydantic import BaseModel
+from app.schemas.response import ErrorResponse, Success
 
 
-class HealthResponse(BaseModel):
-    code: Literal[0] = 0
+class HealthResponse(Success[None]):
     message: str = "服务运行正常"
+    data: None = None
+
+
+class DependencyErrorResponse(ErrorResponse):
+    code: Literal[50001] = 50001
     data: None = None

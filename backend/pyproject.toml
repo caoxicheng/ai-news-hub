@@ -3,9 +3,16 @@ name = "ai-news-hub"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "aiomysql>=0.3.2",
+    "alembic>=1.20.1",
+    "anyio>=4.16.0",
     "fastapi>=0.168.1",
+    "pwdlib[argon2]>=0.4.2",
     "pydantic>=2,<3",
     "pydantic-settings>=2,<3",
+    "pymysql[rsa]>=1.2.4",
+    "redis>=8.2.1",
+    "sqlalchemy[asyncio]>=2.0,<3",
     "uvicorn>=0.58.0",
 ]
 

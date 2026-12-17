@@ -1,0 +1,99 @@
+name: ai-news-hub-prod
+
+services:
+  mysql:
+    image: mysql:8.4
+    networks: [data]
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ai_news_hub
+      MYSQL_USER: ai_news
+      MYSQL_PASSWORD: ${PROD_MYSQL_PASSWORD:?缺少生产数据库密码}
+      MYSQL_ROOT_PASSWORD: ${PROD_MYSQL_ROOT_PASSWORD:?缺少生产管理员密码}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u "$$MYSQL_USER" "$$MYSQL_DATABASE" -e "SELECT 1"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    networks: [data]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build: ./backend
+    networks: [web, data]
+    restart: unless-stopped
+    environment:
+      AI_NEWS_DEBUG: "false"
+      AI_NEWS_MYSQL_HOST: mysql
+      AI_NEWS_MYSQL_PORT: "3306"
+      AI_NEWS_MYSQL_DATABASE: ai_news_hub
+      AI_NEWS_MYSQL_USER: ai_news
+      AI_NEWS_MYSQL_PASSWORD: ${PROD_MYSQL_PASSWORD:?缺少生产数据库密码}
+      AI_NEWS_REDIS_HOST: redis
+      AI_NEWS_REDIS_PORT: "6379"
+    volumes:
+      - uploads:/srv/backend/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", ".venv/bin/python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/db', timeout=6).close()"]
+      interval: 15s
+      timeout: 8s
+      retries: 4
+      start_period: 10s
+
+  web:
+    image: nginx:stable-alpine
+    networks: [web]
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?缺少站点域名}
+      NGINX_ENVSUBST_FILTER: "^SITE_DOMAIN"
+    volumes:
+      - ./deploy/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - type: bind
+        source: ${WEB_ROOT:-./frontend/dist}
+        target: /usr/share/nginx/html
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${TLS_DIR:-./deploy/certs}
+        target: /etc/nginx/certs
+        read_only: true
+        bind:
+          create_host_path: false
+      - uploads:/srv/uploads:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+networks:
+  web:
+  data:
+    internal: true
+
+volumes:
+  mysql_data:
+  redis_data:
+  uploads:
