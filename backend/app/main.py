@@ -13,6 +13,7 @@ from app.api.history import router as history_router
 from app.api.news import router as news_router
 from app.api.notifications import router as notifications_router
 from app.api.refresh_cookie import RefreshCookie
+from app.api.settings import router as settings_router
 from app.api.users import router as users_router
 from app.core.config import BACKEND_DIR, Settings
 from app.core.handlers import register_handlers
@@ -97,6 +98,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(favorites_router)
     app.include_router(history_router)
     app.include_router(notifications_router)
+    app.include_router(settings_router)
     app.include_router(categories_router)
     app.include_router(news_router)
     return app
