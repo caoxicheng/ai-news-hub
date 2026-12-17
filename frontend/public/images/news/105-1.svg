@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+  <defs>
+    <linearGradient id="sky" x2="1" y2="1"><stop stop-color="#5A1049"/><stop offset="1" stop-color="#E1326F"/></linearGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.6" fill="white" opacity=".32"/></pattern>
+  </defs>
+  <rect width="640" height="400" fill="url(#sky)"/>
+  <g transform="translate(320 200) rotate(23)">
+    <rect x="-410" y="-85" width="820" height="170" fill="url(#dots)"/>
+    <g stroke="#FFA99C" fill="none" opacity=".26"><circle r="162" /><circle r="184" /><circle r="206" /><circle r="228" /><circle r="250" /><circle r="272" /></g>
+    <circle cx="-202" cy="-20" r="28" fill="#FFA99C"/><circle cx="222" cy="45" r="11" fill="white"/>
+    <circle r="144" fill="#5A1049" stroke="#FFA99C" stroke-width="2"/>
+  </g>
+  <g transform="translate(320 200)" stroke="#FFA99C" color="#FFA99C" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"><rect x="-95" y="-30" width="190" height="117" rx="8"/><path d="M-95-30L-103-65 82-102 90-67ZM-55-41l19-35M0-52l19-35M-25 0L28 28-25 57Z"/></g>
+</svg>

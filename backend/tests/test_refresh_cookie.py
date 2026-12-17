@@ -44,7 +44,7 @@ def test_delivery_and_clear():
         return {"access_token": access, "expires_in": ttl}
 
     @app.get("/api/v1/auth/probe")
-    @app.get("/api/v1/news")
+    @app.get("/api/v1/test-cookie-outside-auth")
     async def probe(request: Request):
         return request.cookies.get(COOKIE_NAME) == token.get_secret_value()
 
@@ -63,7 +63,7 @@ def test_delivery_and_clear():
         assert cookie["path"] == COOKIE_PATH and not cookie["domain"]
         assert 0 < int(cookie["max-age"]) <= 75
         assert client.get("/api/v1/auth/probe").json() is True
-        assert client.get("/api/v1/news").json() is False
+        assert client.get("/api/v1/test-cookie-outside-auth").json() is False
         assert client.get("http://example.test/api/v1/auth/probe").json() is False
         with patch.object(app.state.sessions, "logout") as revoke:
             cleared = client.post("/api/v1/auth/logout")

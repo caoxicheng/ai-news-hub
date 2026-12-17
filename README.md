@@ -2,7 +2,7 @@
 
 面向 H5 的新闻阅读练习项目。游客可以浏览本地模拟新闻，登录后可以收藏、管理历史、阅读站内通知和设置个人偏好。
 
-**后端 0.1.0** 已提供用户注册、登录、令牌刷新、退出登录、本人资料查询、昵称修改、头像上传与替换、修改密码、应用存活检查、MySQL 和 Redis 异步连接检查。首版 Alembic 迁移已覆盖 7 张业务表。其余 21 个业务接口待实现。AI 问答安排在第二阶段。
+**后端 0.1.0** 已提供用户注册、登录、令牌刷新、退出登录、本人资料查询、昵称修改、头像上传与替换、修改密码、新闻分类、新闻列表、热点新闻、应用存活检查、MySQL 和 Redis 异步连接检查。首版 Alembic 迁移已覆盖 7 张业务表。其余 18 个业务接口待实现。AI 问答安排在第二阶段。
 
 ## 用户注册
 
@@ -62,6 +62,53 @@
 
 [改密服务](backend/app/services/password_change.py) 在同一事务内更新密码哈希、递增认证版本、写入安全提醒。成功返回 HTTP 200 和 `data: null`，清除刷新 Cookie。客户端清除内存令牌并重新登录。Redis 旧会话清理失败时记录警告，旧凭证仍会被 MySQL 版本校验拒绝。请求超时后先确认登录状态，避免盲目重复提交。
 
+## 新闻分类
+
+直接访问 [GET /api/v1/categories](http://127.0.0.1:8000/api/v1/categories)，无需登录。每项只返回数字 id 和 name，按 sort_order、id 升序排列。只展示启用分类，没有可用分类时返回空数组。推荐和热点由前端单独显示。
+
+[分类服务](backend/app/services/categories.py) 优先读取 Redis 的 `news:categories`，未命中或格式异常时查询 MySQL，并将结果（包括空数组）缓存 24 小时。命中不会续期。Redis 读写故障不阻断分类查询。修改分类后需使该键失效，直接改库而未清缓存可能看到旧列表。种子导入会自动清理该键。
+
+在项目根目录可以只读检查缓存内容和剩余秒数。
+
+```bash
+docker compose exec redis redis-cli GET news:categories
+docker compose exec redis redis-cli TTL news:categories
+```
+
+## 新闻列表
+
+游客可直接访问[推荐首屏](http://127.0.0.1:8000/api/v1/news)、[人工智能频道](http://127.0.0.1:8000/api/v1/news?category_id=102)或[频道内搜索 AI](http://127.0.0.1:8000/api/v1/news?category_id=102&keyword=AI)。标题搜索按字面匹配，去除首尾空格后限 1～50 字符。不存在或禁用的正整数分类 ID 返回 404/30002。
+
+`page_size` 默认 10，范围 1～50。首次省略 `cursor`。当 `data.has_more` 为 true 时，保留当前筛选条件，把 `data.next_cursor` 作为下次请求的 `cursor`。更换关键词或分类后从首屏重新请求。游标无效或筛选不匹配时返回 400/40005。[列表查询](backend/app/repositories/news.py) 只选取列表字段，按发布时间和 ID 双降序，多取一条判断是否还有下一页。
+
+[列表服务](backend/app/services/news.py) 仅对无搜索词、无游标、每页 10 条的推荐或分类首屏缓存 300 秒。命中后仍查询 MySQL 核对可见记录的 ID、分类和发布时间，防止显示下架或禁用内容。标题、摘要、封面或阅读量可能在缓存期内短暂滞后。修改新闻后应使对应缓存失效。
+
+在 backend 目录执行 `uv run --locked python -m pytest -q tests/test_news.py tests/mysql_news.py` 可使用隔离容器验证筛选、翻页与缓存。
+
+## 热点新闻
+
+游客可直接访问 [GET /api/v1/news/hot](http://127.0.0.1:8000/api/v1/news/hot)。无需参数，`data` 为新闻列表项数组，最多 20 条，按累计阅读量、新闻 ID 双降序排列。只展示启用分类中的已发布新闻，列表不含正文。
+
+Redis 使用 `news:hot` 缓存 300 秒。命中时仅按榜上 ID 查询可见性和所属分类。若有新闻下架或分类被禁用，会重新排序补位。浏览量变化和新上榜的新闻可能延迟 5 分钟显示。Redis 读写失败时直接使用 MySQL 结果。导入模拟数据时会清除此缓存。
+
+## 本地新闻模拟数据
+
+先启动项目的 MySQL 和 Redis，完成 Alembic 迁移。在 `backend` 目录运行以下命令。
+
+```bash
+# 仅预览并检查本地插图，不连接数据库
+uv run --locked python -m scripts.seed_news
+
+# 向本地 Compose 库补齐缺失记录
+uv run --locked python -m scripts.seed_news --apply
+```
+
+[导入脚本](backend/scripts/seed_news.py) 仅允许本地 3307 的 ai_news_hub 和 6380 的 Redis。默认向已开启普通通知的用户写入一条模拟站内公告，可追加 `--no-notices` 跳过。再次执行只补缺，不重置阅读量、上下架、分类开关或已读状态。预留 ID 或分类名称发生冲突时整批回滚。提交后清除本批次对应的新闻缓存，Redis 故障时恢复后重跑即可。
+
+[80 个虚构选题](backend/scripts/news_topics.py) 按 5 种报道角度生成 400 篇 Markdown 新闻。分类 ID 为 101～108，新闻 ID 为 10001～10400。请保持选题顺序稳定。推荐、热点由查询排序生成。每类第 10、11 条同一秒发布，便于测试翻页。禁用分类和已下架数据只在隔离测试中生成。
+
+[24 张本地 SVG 插图](frontend/public/images/news/) 供各频道复用，访问路径如 `/images/news/101-0.svg`。本地 FastAPI 在目录存在时提供静态访问，生产由前端构建产物提供。种子脚本不随 API 自动执行。
+
 ## 本地 MySQL 与 Redis
 
 下文适用于本地开发。单机部署请单独使用 [生产部署说明](docs/deployment.md) 和 [生产编排](compose.prod.yaml)，不要将本地配置叠加到生产环境。
@@ -112,7 +159,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
 [Redis 客户端](backend/app/db/redis.py) 由应用启动时创建，首次执行命令时连接。每个进程共用一个客户端及其连接池，最多 20 个连接。请求通过 `Depends(get_redis)` 取得客户端，应用退出时统一关闭。开发默认连接 `127.0.0.1:6380`，生产编排通过 `AI_NEWS_REDIS_HOST` 和 `AI_NEWS_REDIS_PORT` 切换到 `redis:6379`。
 
-后续新闻缓存会在写入时设置过期时间。公共缓存不可用时可回源 MySQL，登录会话无法核验时返回 503。新闻缓存尚未实现。
+新闻分类、列表首屏和热点新闻已启用旁路缓存。公共缓存不可用时回源 MySQL，登录会话无法核验时返回 503。
 
 ### 阅读 ORM 模型
 

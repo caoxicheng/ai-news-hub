@@ -6,10 +6,12 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.auth import router as auth_router
+from app.api.categories import router as categories_router
 from app.api.health import router as health_router
+from app.api.news import router as news_router
 from app.api.refresh_cookie import RefreshCookie
 from app.api.users import router as users_router
-from app.core.config import Settings
+from app.core.config import BACKEND_DIR, Settings
 from app.core.handlers import register_handlers
 from app.core.tokens import AccessTokens
 from app.db.redis import build_redis
@@ -54,6 +56,12 @@ def create_app(settings: Settings) -> FastAPI:
         StaticFiles(directory=settings.avatar_dir, check_dir=False),
         name="avatars",
     )
+    # 开发时可直接打开新闻插图；生产镜像由 Nginx 提供前端静态资源。
+    news_images = BACKEND_DIR.parent / "frontend/public/images/news"
+    if news_images.is_dir():
+        app.mount(
+            "/images/news", StaticFiles(directory=news_images), name="news_images"
+        )
     app.state.register_limit = settings.register_limit
     app.state.login_ip_limit = settings.login_ip_limit
     app.state.login_account_limit = settings.login_account_limit
@@ -77,6 +85,8 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(users_router)
+    app.include_router(categories_router)
+    app.include_router(news_router)
     return app
 
 

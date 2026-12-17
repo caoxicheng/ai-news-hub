@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+  <defs>
+    <linearGradient id="sky" x2="1" y2="1"><stop stop-color="#842130"/><stop offset="1" stop-color="#F26424"/></linearGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.6" fill="white" opacity=".32"/></pattern>
+  </defs>
+  <rect width="640" height="400" fill="url(#sky)"/>
+  <g transform="translate(320 200) rotate(-16)">
+    <rect x="-410" y="-85" width="820" height="170" fill="url(#dots)"/>
+    <g stroke="#FFF0A6" fill="none" opacity=".26"><circle r="162" /><circle r="184" /><circle r="206" /><circle r="228" /><circle r="250" /><circle r="272" /></g>
+    <circle cx="-202" cy="-20" r="28" fill="#FFF0A6"/><circle cx="222" cy="45" r="11" fill="white"/>
+    <circle r="144" fill="#842130" stroke="#FFF0A6" stroke-width="2"/>
+  </g>
+  <g transform="translate(320 200)" stroke="#FFF0A6" color="#FFF0A6" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"><circle r="93"/><path d="M-93 0H93M0-93V93M-60-69Q-10 0-60 69M60-69Q10 0 60 69" transform="rotate(25)"/></g>
+</svg>

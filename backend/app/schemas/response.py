@@ -13,3 +13,10 @@ class ErrorResponse(BaseModel):
     code: int
     message: str
     data: dict | None = None
+
+
+class Page[T](BaseModel):
+    items: list[T]
+    page_size: int
+    has_more: bool
+    next_cursor: str | None

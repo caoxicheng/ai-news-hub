@@ -57,7 +57,7 @@ def query(container, sql):
             container,
             "sh",
             "-ec",
-            'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u "$MYSQL_USER" -BN "$MYSQL_DATABASE"',
+            'MYSQL_PWD="$MYSQL_PASSWORD" mysql --default-character-set=utf8mb4 -h 127.0.0.1 -u "$MYSQL_USER" -BN "$MYSQL_DATABASE"',
         ],
         input=sql,
         text=True,
@@ -103,15 +103,15 @@ def services(tmp_path_factory):
             env=os.environ
             | {f"AI_NEWS_{k.upper()}": str(v) for k, v in config.items()},
         )
-        app = create_app(
-            Settings(
-                _env_file=None,
-                avatar_dir=tmp_path_factory.mktemp("avatars"),
-                jwt_secret=token_hex(32),
-                trusted_origins=(ORIGIN,),
-                **config,
-            )
+        settings = Settings(
+            _env_file=None,
+            avatar_dir=tmp_path_factory.mktemp("avatars"),
+            jwt_secret=token_hex(32),
+            trusted_origins=(ORIGIN,),
+            **config,
         )
+        app = create_app(settings)
+        app.state.test_settings = settings
 
         with TestClient(app, base_url=ORIGIN) as client:
             yield client, mysql
@@ -695,3 +695,80 @@ def test_concurrent_password_change(services):
         )
         == "2\t1"
     )
+
+
+def test_news_import(services):
+    from scripts.seed_news import NOTICE, seed
+
+    client, mysql = services
+    settings = client.app.state.test_settings
+    for name in ("news_on", "news_off"):
+        assert (
+            client.post(PATH, json={"username": name, "password": PASSWORD}).status_code
+            == 201
+        )
+    query(
+        mysql,
+        "UPDATE user_settings SET notification_enabled=0 WHERE user_id=(SELECT id FROM users WHERE username='news_off')",
+    )
+    client.portal.call(client.app.state.redis.delete, "news:categories")
+    client.portal.call(client.app.state.redis.set, "news:missing:10001", "1")
+    client.portal.call(client.app.state.redis.set, "other:key", "keep")
+    assert asyncio.run(seed(settings, notices=False)) == (8, 400, 0, 1)
+    assert client.portal.call(client.app.state.redis.get, "other:key") == "keep"
+    query(mysql, "UPDATE news SET status=0,view_count=77777 WHERE id=10001")
+    query(mysql, "UPDATE categories SET is_enabled=0 WHERE id=108")
+    assert asyncio.run(seed(settings))[2] > 0
+    assert asyncio.run(seed(settings)) == (0, 0, 0, 0)
+    assert query(mysql, "SELECT COUNT(*) FROM news") == "400"
+    assert (
+        query(mysql, "SELECT COUNT(*) FROM news WHERE status=0 AND view_count=77777")
+        == "1"
+    )
+    assert (
+        query(
+            mysql,
+            "SELECT COUNT(*) FROM news n JOIN categories c ON c.id=n.category_id WHERE c.is_enabled=1 AND n.status=1",
+        )
+        == "349"
+    )
+    assert (
+        query(mysql, "SELECT COUNT(*) FROM news WHERE title LIKE '%不存在的关键词%'")
+        == "0"
+    )
+    assert (
+        query(
+            mysql,
+            f"SELECT u.username FROM notifications n JOIN users u ON n.user_id=u.id WHERE u.username IN ('news_on','news_off') AND n.title='{NOTICE}'",
+        )
+        == "news_on"
+    )
+    query(mysql, "UPDATE news SET title='非种子新闻' WHERE id=10002")
+    with pytest.raises(ValueError, match="新闻 ID 冲突"):
+        asyncio.run(seed(settings))
+    assert query(mysql, "SELECT title FROM news WHERE id=10002") == "非种子新闻"
+
+
+def test_category_api(services):
+    client, mysql = services
+    path = "/api/v1/categories"
+    redis = client.app.state.redis
+    query(
+        mysql,
+        """INSERT INTO categories(id,name,sort_order,is_enabled) VALUES
+        (501,'排序乙',2,1),(502,'排序甲',1,1),(503,'排序丙',2,1),(504,'未开放',1,0)""",
+    )
+    client.portal.call(redis.delete, "news:categories")
+    first = client.get(path)
+    assert first.status_code == 200
+    assert first.json()["data"][:3] == [
+        {"id": 502, "name": "排序甲"},
+        {"id": 501, "name": "排序乙"},
+        {"id": 503, "name": "排序丙"},
+    ]
+    assert all(item["id"] != 504 for item in first.json()["data"])
+    assert 0 < client.portal.call(redis.ttl, "news:categories") <= 86400
+    with patch("app.repositories.categories.list_enabled", side_effect=AssertionError):
+        assert client.get(path).json() == first.json()
+    with patch.object(redis, "get", side_effect=ConnectionError):
+        assert client.get(path).json() == first.json()

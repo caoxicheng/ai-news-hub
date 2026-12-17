@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+  <defs>
+    <linearGradient id="sky" x2="1" y2="1"><stop stop-color="#142D57"/><stop offset="1" stop-color="#168CB2"/></linearGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.6" fill="white" opacity=".32"/></pattern>
+  </defs>
+  <rect width="640" height="400" fill="url(#sky)"/>
+  <g transform="translate(320 200) rotate(-35)">
+    <rect x="-410" y="-85" width="820" height="170" fill="url(#dots)"/>
+    <g stroke="#FBE099" fill="none" opacity=".26"><circle r="162" /><circle r="184" /><circle r="206" /><circle r="228" /><circle r="250" /><circle r="272" /></g>
+    <circle cx="-202" cy="-20" r="28" fill="#FBE099"/><circle cx="222" cy="45" r="11" fill="white"/>
+    <circle r="144" fill="#142D57" stroke="#FBE099" stroke-width="2"/>
+  </g>
+  <g transform="translate(320 200)" stroke="#FBE099" color="#FBE099" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M-107-3H107L68 54H-68ZM-68-3V-48H52V-3M-27-48V-82H15V-48M-112 77Q-85 56-57 77T0 77T57 77T112 77"/></g>
+</svg>
