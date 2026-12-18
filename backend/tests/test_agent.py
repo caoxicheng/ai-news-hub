@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import UTC
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -91,3 +92,60 @@ def test_concurrent_update():
         )
     assert exc.value.error == Error.CHAT_CHANGED
     session.add.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("你除了问新闻还能干什么", "四则运算"),
+        ("除了问新闻，你还能做什么？", "四则运算"),
+        ("你能帮我干点啥呢？", "四则运算"),
+        ("今天几号？", "今天是"),
+        ("现在几点了", "UTC+08:00"),
+        ("明天星期几", "明天是"),
+        ("128 × 6 等于多少", "768"),
+        ("0.1加0.2", "0.3"),
+        ("10÷0", "除数不能为 0"),
+    ],
+)
+def test_local_answers_without_models(question, expected):
+    async def collect():
+        return [v async for v in agent.run(None, None, question, [])]
+
+    [(kind, data)] = asyncio.run(collect())
+    assert kind == "point" and expected in data["text"] and data["source"] is None
+
+
+def test_date_boundary():
+    from datetime import datetime
+
+    from app.ai.basic import clock
+
+    now = datetime(2026, 12, 31, 18, tzinfo=UTC)
+    assert clock("今天几号", 480, now) == "今天是2027年1月1日，星期五。"
+    assert clock("今天几号", -300, now) == "今天是2026年12月31日，星期四。"
+
+
+def test_news_and_clock():
+    assert agent.direct("今天几号发布了这篇新闻？", 480) is None
+    assert agent.direct("今天有什么热门新闻？", 480) is None
+    assert asyncio.run(agent.plan(None, "今天有什么热门新闻？", [])).tool == "hot"
+
+
+def test_general():
+    async def complete(*args):
+        yield (
+            '{"tool":"general","query":"什么是AI"}'
+            if args[0] == agent.PLAN
+            else '{"answer":"人工智能"}'
+        )
+
+    client = SimpleNamespace(
+        settings=SimpleNamespace(strata_key=True), complete=complete
+    )
+
+    async def collect():
+        return [v async for v in agent.run(client, None, "什么是AI", [])]
+
+    kind, data = asyncio.run(collect())[-1]
+    assert kind == "point" and "人工智能" in data["text"] and data["source"] is None

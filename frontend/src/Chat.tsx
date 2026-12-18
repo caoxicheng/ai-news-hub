@@ -11,7 +11,7 @@ type ChatInfo = { id: string; title: string; turns: number }
 const path = me + '/chats'
 const examples = [
   '旧手机是怎么变成候鸟观察相机的？',
-  '有哪些关于本地大模型的报道？',
+  '除了问新闻，你还能做什么？',
   '看看站内热点新闻',
 ]
 
@@ -96,7 +96,12 @@ export default function Chat() {
     setPartial(turn)
     try {
       const reader = await chatStream(
-        { chat_id: chat.id, turns: chat.turns, question },
+        {
+          chat_id: chat.id,
+          turns: chat.turns,
+          question,
+          utc_offset_minutes: -new Date().getTimezoneOffset(),
+        },
         controller.signal,
       )
       let buffer = ''
@@ -173,8 +178,8 @@ export default function Chat() {
             {!items.length && !partial && (
               <div className="chatIntro">
                 <Sparkles size={32} />
-                <h2>想了解哪条新闻？</h2>
-                <p>从站内模拟报道中查找答案和原文</p>
+                <h2>今天想了解什么？</h2>
+                <p>查站内模拟新闻，也可以问时间、做计算、聊常识</p>
                 {examples.map((q) => (
                   <button disabled={busy} key={q} onClick={() => ask(q)}>
                     {q}

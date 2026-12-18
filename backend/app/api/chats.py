@@ -26,6 +26,7 @@ ChatId = Annotated[int, Path(gt=0, le=2**64 - 1)]
 class Ask(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=500)
+    utc_offset_minutes: int = Field(default=480, ge=-720, le=840, strict=True)
     chat_id: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,19}$")
     turns: int = Field(default=0, ge=0, strict=True, le=2**32 - 2)
 
@@ -134,7 +135,11 @@ async def stream(body: Ask, request: Request, user: Owner, session: DB):
         try:
             async with asyncio.timeout(120):
                 async for kind, data in agent.run(
-                    request.app.state.ai, session, body.question, history
+                    request.app.state.ai,
+                    session,
+                    body.question,
+                    history,
+                    body.utc_offset_minutes,
                 ):
                     if kind == "point":
                         lines.append(data["text"])

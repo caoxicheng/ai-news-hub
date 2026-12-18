@@ -125,7 +125,7 @@ category_id 是正整数。keyword 去除首尾空格后 1～50 字符，按标�
 | AI-001 | GET /users/me/chats | 登录 | 无 | 最近 50 个会话 |
 | AI-002 | GET /users/me/chats/{chat_id} | 登录 | 会话 ID | turns 和最近 50 轮 items |
 | AI-003 | DELETE /users/me/chats/{chat_id} | 登录 | 会话 ID | null，删除本人的会话和关联问答 |
-| AI-004 | POST /users/me/chats/stream | 登录 | question，续聊传 chat_id 字符串与 turns 数字 | SSE，status、point、done 或 error，按用户每分钟 10 次 |
+| AI-004 | POST /users/me/chats/stream | 登录 | question，可选 utc_offset_minutes（整数，-720 到 840，默认 480），续聊传 chat_id 字符串与 turns 数字 | SSE，status、point、done 或 error，按用户每分钟 10 次 |
 | SET-001 | GET /users/me/settings | 登录 | 无 | 完整设置。记录异常缺失时 50000，不隐式创建 |
 | SET-002 | PATCH /users/me/settings | 登录 | 两个开关中至少一个 | 更新后的完整设置。省略表示保留，拒绝 null、数字、字符串、未知字段或空对象，40001 |
 
