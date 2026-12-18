@@ -9,7 +9,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai import agent
+from app.ai import agent, memory
 from app.core.errors import BusinessError, Error
 from app.db.session import get_session
 from app.dependencies.auth import AuthenticatedUser, get_current_user
@@ -81,7 +81,7 @@ async def remove(chat_id: ChatId, user: Owner, session: DB) -> Success[None]:
     return Success(data=None)
 
 
-async def save(session, uid, cid, body, answer, sources):
+async def save(session, uid, cid, body, answer, sources, changes=None):
     async with session.begin():
         if cid is None:
             chat = Chat(user_id=uid, title=body.question[:80], turns=1)
@@ -96,6 +96,8 @@ async def save(session, uid, cid, body, answer, sources):
             )
             if result.rowcount != 1:
                 raise BusinessError(Error.CHAT_CHANGED)
+        if changes:
+            await memory.write(session, uid, changes)
         session.add(
             ChatMessage(
                 chat_id=cid,
@@ -124,31 +126,60 @@ async def stream(body: Ask, request: Request, user: Owner, session: DB):
     cid = int(body.chat_id) if body.chat_id else None
     if cid and cid >= 2**64:
         raise BusinessError(Error.BAD_REQUEST)
-    turns, history = await load(session, user.id, cid, 3) if cid else (0, [])
+    turns, history = await load(session, user.id, cid, 12) if cid else (0, [])
     if body.turns != turns:
         raise BusinessError(Error.CHAT_CHANGED)
+    preferences = await memory.read(session, user.id)
+    command = memory.command(body.question)
+    if (
+        not preferences
+        and not command
+        and any(w in body.question for w in ("叫", "称呼", "昵称", "名字"))
+    ):
+        preferences = await memory.previous_alias(session, user.id)
+    recalled = memory.recall(body.question, preferences)
     await session.rollback()
+
+    if not command and not recalled:
+        command = await memory.interpret(request.app.state.ai, body.question)
 
     async def events():
         lines = []
         sources = []
         try:
-            async with asyncio.timeout(120):
-                async for kind, data in agent.run(
-                    request.app.state.ai,
-                    session,
-                    body.question,
-                    history,
-                    body.utc_offset_minutes,
-                ):
-                    if kind == "point":
-                        lines.append(data["text"])
-                        if data["source"]:
-                            sources.append(data["source"])
-                    yield event(kind, data)
+            if command:
+                lines.append(command[1])
+            elif recalled:
+                lines.append(recalled)
+                yield event(*agent.point(recalled))
+            else:
+                async with asyncio.timeout(120):
+                    async for kind, data in agent.run(
+                        request.app.state.ai,
+                        session,
+                        body.question,
+                        history,
+                        body.utc_offset_minutes,
+                        preferences,
+                    ):
+                        if kind == "point":
+                            lines.append(data["text"])
+                            if data["source"]:
+                                sources.append(data["source"])
+                        yield event(kind, data)
             if await request.is_disconnected():
                 return
-            saved = await save(session, user.id, cid, body, "\n".join(lines), sources)
+            saved = await save(
+                session,
+                user.id,
+                cid,
+                body,
+                "\n".join(lines),
+                sources,
+                command[0] if command else None,
+            )
+            if command:
+                yield event(*agent.point(command[1]))
             yield event("done", {"id": saved, "turns": turns + 1})
         except BusinessError as exc:
             yield event("error", exc.error.message)

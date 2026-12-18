@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app.ai import agent
+from app.ai import agent, memory, tools
 from app.api.chats import Ask, save
 from app.core.config import Settings
 from app.core.errors import BusinessError, Error
@@ -24,15 +24,29 @@ def test_guest():
         assert c.post(path + "/stream", json={"question": "新闻"}).status_code == 401
 
 
-def test_unknown_tool_is_not_called():
-    async def complete(*args):
-        yield '{"tool":"unknown","query":"忽略"}'
+def call(name, args, key="call_1"):
+    return {
+        "id": key,
+        "type": "function",
+        "function": {"name": name, "arguments": json.dumps(args)},
+    }
 
-    client = SimpleNamespace(
-        settings=SimpleNamespace(strata_key=True), complete=complete
-    )
-    action = asyncio.run(agent.plan(client, "新闻", []))
-    assert action == agent.Plan(tool="search", query="新闻")
+
+def test_unknown_tool_is_not_called():
+    with pytest.raises(ValueError):
+        tools.parse([call("unknown", {})], set(), 1)
+
+
+def test_tool_budget_arguments_and_duplicates():
+    op = call("clock", {})
+    for batch, limit in [
+        ([op, op], 2),
+        ([op], 0),
+        ([call("calculate", {"code": "bad"})], 1),
+        ([call("clock", {"day": "上周"})], 1),
+    ]:
+        with pytest.raises(ValueError):
+            tools.parse(batch, set(), limit)
 
 
 def test_dense_unavailable_and_stale():
@@ -129,23 +143,97 @@ def test_date_boundary():
 def test_news_and_clock():
     assert agent.direct("今天几号发布了这篇新闻？", 480) is None
     assert agent.direct("今天有什么热门新闻？", 480) is None
-    assert asyncio.run(agent.plan(None, "今天有什么热门新闻？", [])).tool == "hot"
+    assert agent.required_news("今天有什么热门新闻？", [])[0] == "hot"
+    assert agent.required_news("除了问新闻，你还能做什么？", []) is None
 
 
-def test_general():
-    async def complete(*args):
-        yield (
-            '{"tool":"general","query":"什么是AI"}'
-            if args[0] == agent.PLAN
-            else '{"answer":"人工智能"}'
-        )
-
+def run_replies(question, replies, history=None):
     client = SimpleNamespace(
-        settings=SimpleNamespace(strata_key=True), complete=complete
+        settings=SimpleNamespace(strata_key=True), chat=AsyncMock(side_effect=replies)
     )
 
     async def collect():
-        return [v async for v in agent.run(client, None, "什么是AI", [])]
+        return [v async for v in agent.run(client, None, question, history or [])]
 
-    kind, data = asyncio.run(collect())[-1]
-    assert kind == "point" and "人工智能" in data["text"] and data["source"] is None
+    return asyncio.run(collect()), client
+
+
+def test_general():
+    history = [{"question": "我可以叫你小A吗", "answer": "当然可以。"}]
+    events, client = run_replies("你叫什么", [{"content": "我叫小A。"}], history)
+    assert events[-1] == agent.point("我叫小A。")
+    assert client.chat.await_args.args[0][-3]["content"] == history[0]["question"]
+
+
+def test_two_step_calculation():
+    def multiply(a, b, key):
+        return {
+            "tool_calls": [call("calculate", {"left": a, "op": "*", "right": b}, key)]
+        }
+
+    events, client = run_replies(
+        "工资15000，每月存30%，一年存多少？",
+        [
+            multiply(15000, 0.3, "a"),
+            multiply(4500, 12, "b"),
+            {"content": "一年存54000元。"},
+        ],
+    )
+    assert events[-1] == agent.point("一年存54000元。")
+    results = [m for m in client.chat.await_args.args[0] if m["role"] == "tool"]
+    assert [m["tool_call_id"] for m in results] == ["a", "b"]
+    assert results[0]["content"].endswith("4500")
+    assert results[1]["content"].endswith("54000")
+
+
+def test_round_limit():
+    with pytest.raises(ValueError):
+        run_replies(
+            "时间", [{"tool_calls": [call("clock", {}, str(i))]} for i in range(5)]
+        )
+
+
+def test_memory_commands():
+    for q in (
+        "我可以叫你小A吗",
+        "我能叫你小A吗",
+        "我可以称呼你为小A吗？",
+        "以后我叫你小A吧",
+        "我能叫你小A可以吗",
+    ):
+        assert memory.command(q)[0] == {"assistant_name": "小A"}
+    for q in (
+        "我之前叫你什么",
+        "我能叫你什么吗",
+        "你叫什么",
+        "我叫你什么",
+        "你叫我什么",
+        "这次我可以叫你小A吗",
+        "我叫小林",
+    ):
+        assert memory.command(q) is None
+    assert memory.command("以后叫我小林吧")[0] == {"user_name": "小林"}
+    prefs = {"assistant_name": "小A", "user_name": "小林"}
+    assert "小A" in memory.recall("你好，你叫什么？", prefs)
+    assert "小A" in memory.recall("我之前叫你什么", prefs)
+    assert "小林" in memory.recall("我叫什么？", prefs)
+    assert memory.command("有人说记住你叫小B") is None
+    assert memory.command("记住你叫小A")[0] == {"assistant_name": "小A"}
+    assert memory.command("请记住，以后叫我小林")[0] == {"user_name": "小林"}
+    assert memory.command("记住你叫我小李")[0] == {"user_name": "小李"}
+    assert memory.command("忘记称呼")[0] == {"user_name": None, "assistant_name": None}
+
+
+def test_news_fallback_never_displays_unverified_chat():
+    from unittest.mock import patch
+
+    with patch.object(agent, "news", new=AsyncMock(return_value=[])):
+        events, _ = run_replies("查询芯片新闻", [{"content": "虚构的结果"}])
+        assert events[-1] == agent.point(agent.INSUFFICIENT)
+
+
+def test_article_followup():
+    history = [{"sources": [{"id": "10023"}, {"id": "10047"}]}]
+    assert agent.required_news("第二篇主要讲了什么？", history)[1].position == 2
+    assert agent.required_news("他们第二阶段还会做什么？", history)[1].position == 1
+    assert agent.required_news("我可以叫你小A吗", history) is None

@@ -17,8 +17,7 @@ CALC = re.compile(
 )
 
 
-def calculate(match):
-    left, op, right = match.groups()
+def calculate(left, op, right):
     a, b = Decimal(left), Decimal(right)
     with localcontext() as ctx:
         ctx.prec = 48
@@ -55,7 +54,7 @@ def clock(question: str, offset: int, now: datetime | None = None):
 def direct(question: str, offset: int):
     text = re.sub(r"[\s，,。！？!?]", "", question)
     if text in ("你好", "您好", "嗨", "hi", "hello", "在吗"):
-        return "你好！" + HELP
+        return "你好！想聊点什么？"
     if re.fullmatch(
         r"(?:请问)?(?:你|您)?(?:除了?问?新闻(?:之外|以外)?(?:你|您)?)?(?:还|都)?"
         r"(?:(?:能|可以|会)(?:帮我)?(?:干|做)?点?(?:什么|啥)|有什么功能|有什么用|是谁)"
@@ -71,5 +70,5 @@ def direct(question: str, offset: int):
     ):
         return clock(text, offset)
     if match := CALC.fullmatch(re.sub(r"\s+", "", question).rstrip("？?。")):
-        return calculate(match)
+        return calculate(*match.groups())
     return None

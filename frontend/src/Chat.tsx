@@ -9,11 +9,7 @@ type Source = { id: string; title: string; quote: string }
 type Turn = { question: string; answer: string; sources: Source[] }
 type ChatInfo = { id: string; title: string; turns: number }
 const path = me + '/chats'
-const examples = [
-  '旧手机是怎么变成候鸟观察相机的？',
-  '除了问新闻，你还能做什么？',
-  '看看站内热点新闻',
-]
+const examples = ['旧手机是怎么变成候鸟观察相机的？', '我可以叫你小A吗？', '看看站内热点新闻']
 
 export default function Chat() {
   const [list, setList] = useState<ChatInfo[]>([])
@@ -178,14 +174,17 @@ export default function Chat() {
             {!items.length && !partial && (
               <div className="chatIntro">
                 <Sparkles size={32} />
-                <h2>今天想了解什么？</h2>
-                <p>查站内模拟新闻，也可以问时间、做计算、聊常识</p>
+                <h2>今天想聊点什么？</h2>
+                <p>查站内模拟新闻、聊日常，或让我帮你算一算</p>
                 {examples.map((q) => (
                   <button disabled={busy} key={q} onClick={() => ask(q)}>
                     {q}
                     <ArrowUpRight size={16} />
                   </button>
                 ))}
+                <small className="chatMemory">
+                  试试“我可以叫你小A吗”或“以后叫我小林吧”。新对话也会记得，发“忘记称呼”可清除。
+                </small>
               </div>
             )}
             {(partial ? [...items, partial] : items).map((turn, i) => (

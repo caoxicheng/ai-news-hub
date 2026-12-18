@@ -2,7 +2,7 @@
 
 from .activity import BrowsingHistory, Favorite
 from .base import Base
-from .chat import Chat, ChatMessage
+from .chat import Chat, ChatMessage, ChatPreference
 from .news import Category, News
 from .user import Notification, User, UserSettings
 
@@ -12,6 +12,7 @@ __all__ = [
     "Category",
     "Chat",
     "ChatMessage",
+    "ChatPreference",
     "Favorite",
     "News",
     "Notification",

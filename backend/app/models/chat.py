@@ -35,3 +35,18 @@ class ChatMessage(Base):
     sources: Mapped[list[dict]] = mapped_column(JSON)
     created_at: Mapped[CreatedAt]
     __table_args__ = (TABLE_OPTIONS,)
+
+
+class ChatPreference(Base):
+    """仅保存账号主动指定的称呼。"""
+
+    __tablename__ = "chat_preferences"
+    user_id: Mapped[BigId] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE", onupdate="RESTRICT"),
+        primary_key=True,
+        autoincrement=False,
+    )
+    assistant_name: Mapped[str | None] = mapped_column(String(24))
+    user_name: Mapped[str | None] = mapped_column(String(24))
+    updated_at: Mapped[UpdatedAt]
+    __table_args__ = (TABLE_OPTIONS,)

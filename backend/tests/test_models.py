@@ -11,6 +11,7 @@ def test_mysql_tables():
     assert {table.name: len(table.columns) for table in tables} == {
         "users": 12,
         "chats": 5,
+        "chat_preferences": 4,
         "chat_messages": 6,
         "user_settings": 5,
         "notifications": 7,
@@ -26,7 +27,7 @@ def test_mysql_tables():
         if table.name == "chat_messages":
             assert "PRIMARY KEY (chat_id, turn)" in ddl
             assert "AUTO_INCREMENT" not in ddl
-        elif table.name == "user_settings":
+        elif table.name in ("user_settings", "chat_preferences"):
             assert "PRIMARY KEY (user_id)" in ddl
             assert "AUTO_INCREMENT" not in ddl
         else:
@@ -44,7 +45,7 @@ def test_mysql_tables():
 
 def test_foreign_keys():
     keys = [fk for table in Base.metadata.tables.values() for fk in table.foreign_keys]
-    assert len(keys) == 9
+    assert len(keys) == 10
     for fk in keys:
         assert fk.onupdate == "RESTRICT"
         assert fk.ondelete == (

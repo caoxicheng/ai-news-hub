@@ -39,36 +39,48 @@ class Clients:
         )
         return response.raise_for_status().json()["result"]["points"]
 
-    async def complete(self, rules, payload, *, stream=False):
+    def request(self, messages, *, timeout=60, **options):
         cfg = self.settings
         if not cfg.strata_key:
             raise ValueError("模型未配置")
         body = {
             "model": cfg.strata_model,
+            "messages": messages,
             "temperature": 0,
             "reasoning_effort": "off",
-            "messages": [
-                {"role": "system", "content": rules},
-                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-            ],
-            "response_format": {"type": "json_object"},
-            "stream": stream,
-            "max_tokens": 1200 if stream else 256,
+            "max_tokens": 800,
+            **options,
         }
         headers = {"Authorization": "Bearer " + cfg.strata_key.get_secret_value()}
-        async with self.http.stream(
-            "POST",
-            cfg.strata_url.rstrip("/") + "/chat/completions",
-            headers=headers,
-            json=body,
+        url = cfg.strata_url.rstrip("/") + "/chat/completions"
+        return self.http.stream(
+            "POST", url, headers=headers, json=body, timeout=timeout
+        )
+
+    async def chat(self, messages, tools):
+        options = {"tools": tools, "tool_choice": "auto"} if tools else {}
+        async with self.request(messages, stream=False, **options) as response:
+            response.raise_for_status()
+            choice = json.loads(await response.aread())["choices"][0]
+        message = choice["message"]
+        if message.get("refusal") or choice["finish_reason"] != (
+            "tool_calls" if message.get("tool_calls") else "stop"
+        ):
+            raise ValueError("模型未完成回答")
+        return message
+
+    async def complete(self, rules, payload, *, stream=True):
+        messages = [
+            {"role": "system", "content": rules},
+            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+        ]
+        async with self.request(
+            messages,
+            response_format={"type": "json_object"},
+            stream=stream,
+            max_tokens=1200,
         ) as r:
             r.raise_for_status()
-            if not stream:
-                choice = json.loads(await r.aread())["choices"][0]
-                if choice["finish_reason"] != "stop":
-                    raise ValueError("规划未完成")
-                yield choice["message"]["content"]
-                return
             async for line in r.aiter_lines():
                 if not line.startswith("data:"):
                     continue
