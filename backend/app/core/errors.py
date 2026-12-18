@@ -21,6 +21,8 @@ class Error(Enum):
     NEWS_NOT_FOUND = 404, 30001, "新闻不存在或已下架"
     CATEGORY_NOT_FOUND = 404, 30002, "分类不存在或已禁用"
     NOTIFICATION_NOT_FOUND = 404, 31001, "消息不存在或不可见"
+    CHAT_MISSING = 404, 32001, "会话不存在"
+    CHAT_CHANGED = 409, 32002, "会话已更新，请重新打开"
     VALIDATION = 422, 40001, "请求参数校验失败"
     BAD_REQUEST = 400, 40002, "请求格式错误"
     METHOD_NOT_ALLOWED = 405, 40003, "请求方法不支持"

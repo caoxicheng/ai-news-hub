@@ -32,11 +32,24 @@ services:
       timeout: 3s
       retries: 5
 
+  qdrant:
+    image: qdrant/qdrant:v1.20.4
+    profiles: [ai]
+    networks: [data]
+    restart: unless-stopped
+    volumes:
+      - qdrant_data:/qdrant/storage
+
   backend:
     build: ./backend
     networks: [web, data]
     restart: unless-stopped
     environment:
+      AI_NEWS_STRATA_URL: ${AI_NEWS_STRATA_URL:-http://127.0.0.1:18500/v1}
+      AI_NEWS_STRATA_MODEL: ${AI_NEWS_STRATA_MODEL:-qwen4-35b-a3b-ud-q4_k_xl}
+      AI_NEWS_STRATA_KEY: "${AI_NEWS_STRATA_KEY:-}"
+      AI_NEWS_OLLAMA_URL: ${AI_NEWS_OLLAMA_URL:-http://127.0.0.1:11434}
+      AI_NEWS_QDRANT_URL: ${AI_NEWS_QDRANT_URL:-http://qdrant:6333}
       AI_NEWS_DEBUG: "false"
       AI_NEWS_LOGIN_IP_LIMIT: "${AI_NEWS_LOGIN_IP_LIMIT:-30}"
       AI_NEWS_LOGIN_ACCOUNT_LIMIT: "${AI_NEWS_LOGIN_ACCOUNT_LIMIT:-10}"
@@ -113,6 +126,7 @@ networks:
     internal: true
 
 volumes:
+  qdrant_data:
   mysql_data:
   redis_data:
   uploads:

@@ -4,7 +4,7 @@
 
 ## 调用规则
 
-前缀 `/api/v1`。下表列出 29 个路由，未注明请求体时不发送 Body。除头像外，请求体为 application/json。路径 ID 为正整数，BIGINT 在 JSON 中以十进制字符串传输，分类 ID 为数字。时间均为 ISO 8601 UTC，末尾 Z。布尔值严格使用 JSON true 或 false。拒绝未声明的写入字段。
+前缀 `/api/v1`。下表列出 33 个路由，未注明请求体时不发送 Body。除头像外，请求体为 application/json。路径 ID 为正整数，BIGINT 在 JSON 中以十进制字符串传输，分类 ID 为数字。时间均为 ISO 8601 UTC，末尾 Z。布尔值严格使用 JSON true 或 false。拒绝未声明的写入字段。
 
 | 模式 | 处理 |
 |---|---|
@@ -122,6 +122,10 @@ category_id 是正整数。keyword 去除首尾空格后 1～50 字符，按标�
 
 | ID | 方法与路径 | 模式 | 输入 | 成功 data 与业务规则 |
 |---|---|---|---|---|
+| AI-001 | GET /users/me/chats | 登录 | 无 | 最近 50 个会话 |
+| AI-002 | GET /users/me/chats/{chat_id} | 登录 | 会话 ID | turns 和最近 50 轮 items |
+| AI-003 | DELETE /users/me/chats/{chat_id} | 登录 | 会话 ID | null，删除本人的会话和关联问答 |
+| AI-004 | POST /users/me/chats/stream | 登录 | question，续聊传 chat_id 字符串与 turns 数字 | SSE，status、point、done 或 error，按用户每分钟 10 次 |
 | SET-001 | GET /users/me/settings | 登录 | 无 | 完整设置。记录异常缺失时 50000，不隐式创建 |
 | SET-002 | PATCH /users/me/settings | 登录 | 两个开关中至少一个 | 更新后的完整设置。省略表示保留，拒绝 null、数字、字符串、未知字段或空对象，40001 |
 

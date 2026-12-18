@@ -20,7 +20,7 @@ def test_v1_routes_and_auth():
         if path.startswith("/api/v1/")
         for method, operation in methods.items()
     }
-    assert len(expected) == 29
+    assert len(expected) == 33
     assert operations.keys() == expected.keys()
     for key, mode in expected.items():
         operation = operations[key]

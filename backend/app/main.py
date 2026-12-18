@@ -1,12 +1,15 @@
 from contextlib import AsyncExitStack, asynccontextmanager
 
+import httpx
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.ai.client import Clients
 from app.api.auth import router as auth_router
 from app.api.categories import router as categories_router
+from app.api.chats import router as chats_router
 from app.api.favorites import router as favorites_router
 from app.api.health import router as health_router
 from app.api.history import router as history_router
@@ -28,6 +31,10 @@ def create_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         async with AsyncExitStack() as stack:
+            http = await stack.enter_async_context(
+                httpx.AsyncClient(trust_env=False, timeout=60)
+            )
+            app.state.ai = Clients(settings, http)
             settings.avatar_dir.mkdir(parents=True, exist_ok=True)
             app.state.redis = build_redis(settings)
             stack.push_async_callback(app.state.redis.aclose)
@@ -95,6 +102,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(users_router)
+    app.include_router(chats_router)
     app.include_router(favorites_router)
     app.include_router(history_router)
     app.include_router(notifications_router)

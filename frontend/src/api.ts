@@ -10,7 +10,11 @@ export const cache = new QueryClient({
   },
 })
 export const me = '/users/me'
-const http = axios.create({ baseURL: '/api/v1', timeout: 12000, withCredentials: true })
+const http = axios.create({
+  baseURL: '/api/v1',
+  timeout: 12000,
+  withCredentials: true,
+})
 const csrf = { 'X-CSRF-Protection': '1' }
 type Session = {
   status: 'loading' | 'guest' | 'active' | 'failed' | 'logoutFailed'
@@ -59,7 +63,10 @@ export function restore() {
   pending = locked(async () => {
     if (epoch !== version) return
     try {
-      const data = await send<Token>('/auth/refresh', { method: 'POST', headers: csrf })
+      const data = await send<Token>('/auth/refresh', {
+        method: 'POST',
+        headers: csrf,
+      })
       if (epoch !== version) return
       if (current().uid === data.user.id) useSession.setState({ token: data.access_token })
       else reset('active', data)
@@ -137,4 +144,33 @@ export async function api<T>(url: string, config: AxiosRequestConfig = {}): Prom
     if ([10005, 10007, 10008].includes(error.code) && current().token === token) reset('guest')
     throw error
   }
+}
+
+export async function chatStream(payload: object, signal: AbortSignal) {
+  const version = epoch
+  const sendStream = (token?: string) =>
+    fetch('/api/v1/users/me/chats/stream', {
+      method: 'POST',
+      credentials: 'same-origin',
+      signal,
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    })
+  const { token } = current()
+  let res = await sendStream(token)
+  if (res.status === 401 && (await res.clone().json()).code === 10002) {
+    if (current().token === token) await restore()
+    if (version === epoch && current().token) res = await sendStream(current().token)
+  }
+  if (version !== epoch) throw new Error('登录状态已改变')
+  if (!res.ok) {
+    const err = await res.json().catch(() => null)
+    if ([10005, 10007, 10008].includes(err?.code)) reset('guest')
+    throw new Error(err?.message || '问答服务暂不可用')
+  }
+  if (!res.body) throw new Error('无法读取回答')
+  return res.body.pipeThrough(new TextDecoderStream()).getReader()
 }

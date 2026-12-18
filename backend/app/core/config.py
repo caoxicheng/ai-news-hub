@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     mysql_user: str = Field(default="ai_news", min_length=1)
     mysql_password: SecretStr | None = None
 
+    strata_key: SecretStr | None = None
+    strata_url: str = "http://127.0.0.1:18500/v1"
+    strata_model: str = "qwen4-35b-a3b-ud-q4_k_xl"
+    ollama_url: str = "http://127.0.0.1:11434"
+    qdrant_url: str = "http://127.0.0.1:6333"
+
     redis_host: str = Field(default="127.0.0.1", min_length=1)
     redis_port: int = Field(default=6380, ge=1, le=65535)
 

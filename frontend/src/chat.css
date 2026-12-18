@@ -1,0 +1,137 @@
+.chat {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 146px);
+  min-height: 360px;
+  padding: 0 22px 18px;
+}
+.chatBar,
+.chatRow,
+.chat form,
+.chatIntro button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.chatBar,
+.chatRow {
+  border-bottom: 1px solid var(--line);
+  padding: 16px 0;
+}
+.chatBar > svg,
+.chatIntro > svg,
+.chatSource strong,
+.chatBar button:last-child {
+  color: var(--blue);
+}
+.chatBar strong {
+  margin-right: auto;
+}
+.chatBar button,
+.chatRow small,
+.chatLog > p,
+.chatIntro p,
+.chatSource {
+  font-size: 14px;
+  color: var(--muted);
+}
+.chatRow button:first-child {
+  flex: 1;
+  justify-content: start;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.chatLog {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 2px;
+}
+.chatIntro {
+  max-width: 390px;
+  margin: clamp(8px, 7vh, 76px) auto 0;
+  text-align: center;
+}
+.chatIntro > svg {
+  margin: 0 auto 12px;
+}
+.chatIntro p {
+  margin: 6px 0 24px;
+}
+.chatIntro button,
+.chatSource {
+  background: #f5f8ff;
+  padding: 13px 15px;
+  border-radius: 12px;
+  margin-top: 9px;
+}
+.chatIntro button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  font-size: 15px;
+}
+.chatIntro button:hover,
+.chatSource:hover {
+  background: #ecf2ff;
+}
+.chatTurn {
+  white-space: pre-wrap;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  margin-bottom: 20px;
+}
+.chatTurn p {
+  margin: 6px 0 18px auto;
+  width: fit-content;
+  max-width: 86%;
+  background: var(--blue);
+  color: white;
+  padding: 9px 16px;
+  border-radius: 16px 16px 3px 16px;
+}
+.chatSource,
+.chatSource span {
+  display: block;
+}
+.chatSource span {
+  margin-top: 4px;
+}
+.chat form {
+  border: 1px solid #cfdaef;
+  padding: 10px 12px;
+  border-radius: 16px;
+  box-shadow: 0 4px 18px #245af40b;
+}
+.chat form:focus-within {
+  border-color: var(--blue);
+}
+.chat textarea {
+  resize: none;
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+.chat form button {
+  background: var(--blue);
+  color: white;
+  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+}
+@media (max-width: 680px) {
+  .chat {
+    height: calc(100dvh - 128px - env(safe-area-inset-bottom));
+    padding: 0 16px 10px;
+  }
+  .chatBar {
+    padding: 10px 0;
+  }
+  .chatIntro {
+    margin-top: 4vh;
+  }
+}

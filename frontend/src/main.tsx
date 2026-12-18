@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { lazy, Suspense, useLayoutEffect, type ReactNode } from 'react'
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { House, Bookmark, Flame, UserRound, Bell } from 'lucide-react'
+import { House, Bookmark, Flame, UserRound, Bell, Sparkles } from 'lucide-react'
 import { cache, restore, useSession, logout, me } from './api'
 import Feed, { Hot } from './Feed'
 import { Credentials, Mine, ProfileEditor, Preferences, usePersonal } from './Account'
@@ -10,10 +10,12 @@ import { Inbox, Message, Library } from './Personal'
 import { Status, notify } from './shared'
 import './style.css'
 
+const Chat = lazy(() => import('./Chat'))
 const Article = lazy(() => import('./Article'))
 const links = [
   ['/', '首页', House],
   ['/hot', '热点', Flame],
+  ['/chat', '问答', Sparkles],
   ['/favorites', '收藏', Bookmark],
   ['/me', '我的', UserRound],
 ] as const
@@ -79,6 +81,14 @@ function App() {
           <Suspense fallback={<Status />}>
             <Routes>
               <Route path="/" element={<Feed />} />
+              <Route
+                path="/chat"
+                element={
+                  <Require>
+                    <Chat key={uid} />
+                  </Require>
+                }
+              />
               <Route path="/hot" element={<Hot />} />
               <Route path="/news/:id" element={<Article key={pathname} />} />
               <Route path="/me" element={<Mine />} />

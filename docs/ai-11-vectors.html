@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>向量实验室 · AI 掘金头条</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5fa;color:#172741;font:16px/1.6 system-ui,sans-serif}
+main{max-width:920px;margin:auto;padding:4vw}article{background:white;border:1px solid #dbe4ef;border-radius:18px;padding:4%}
+small{font-weight:700;letter-spacing:.14em;color:#345fca}h1{margin:6px 0 18px;font-size:clamp(24px,4vw,34px)}
+section{display:grid;grid-template-columns:1.45fr 1fr;gap:5%;align-items:center}svg{width:100%;background:#f6f9fc;border-radius:12px}
+label{display:block;margin:16px 0}output{float:right;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:#087e76}
+button{border:1px solid #cedbec;background:white;border-radius:8px;padding:7px 16px;color:#345fca;cursor:pointer}
+table{width:100%;text-align:right;border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:18px}
+th,td{padding:9px 4px;border-bottom:1px solid #dfebf6}th:first-child{text-align:left}td.best{background:#e4f7ef;color:#006c59;font-weight:bold}
+p{color:#4a6179} @media(max-width:650px){section{display:block}table{font-size:13px}}
+</style>
+<main>
+<small>AI 掘金头条　/　实验 11</small>
+<h1>哪个向量最接近问题 Q？</h1>
+<article>
+<section>
+<svg viewBox="0 0 440 286" role="img" aria-label="从原点出发的向量，虚线表示 Q 与 B 的欧氏距离"></svg>
+<div>
+<label>B 的长度 <output id="len"></output><input type="range" id="lengthB" min="0.5" max="5" value="5" step=".1"></label>
+<label>B 的夹角 <output id="deg"></output><input type="range" id="angle" min="0" max="180" value="36.86989764584402" step="any"></label>
+<label><input type="checkbox" id="norm"> 全部归一化到单位圆</label>
+<button id="reset">恢复初始值</button>
+<p>虚线连接 Q 和 B 的端点。表格中每列最优的数字用绿色标出。</p>
+</div>
+</section>
+<table><thead><tr><th>候选</th><th>点积 ↑</th><th>欧氏距离 ↓</th><th>余弦 ↑</th></tr></thead><tbody></tbody></table>
+<p>先只缩短 B，观察余弦值。再勾选归一化，保持角度不变，看看长度滑块还能否改变排名。</p>
+</article>
+</main>
+<script>
+const el = id => document.getElementById(id)
+function render(){
+  const l=+el('lengthB').value, a=+el('angle').value*Math.PI/180, norm=el('norm').checked
+  el('len').value=l.toFixed(1)
+  el('deg').value=(a*180/Math.PI).toFixed(2)+'°'
+  const scale=norm?168:38, x=v=>220+scale*v[0], y=v=>232-scale*v[1]
+  const points=[[3,0],[1,0],[l*Math.cos(a),l*Math.sin(a)],[3,1]].map(v=>norm?v.map(n=>n/Math.hypot(...v)):v)
+  const [q,,b]=points
+  const colors=['#2551d5','#8b45bc','#087e76','#b35312']
+  const labels=['Q','A','B','C']
+  let svg='<path d="M10 232H430M220 16V260" stroke="#afc0d1"/><text x="203" y="252" fill="#647994">0</text>'
+  if(norm) svg+='<circle cx="220" cy="232" r="168" fill="none" stroke="#a8bfda" stroke-dasharray="3 4"/>'
+  points.forEach((v,i)=>{
+    svg+='<line x1="220" y1="232" x2="'+x(v)+'" y2="'+y(v)+'" stroke="'+colors[i]+'" stroke-width="3"/>'
+  })
+  svg+='<line x1="'+x(q)+'" y1="'+y(q)+'" x2="'+x(b)+'" y2="'+y(b)+'" stroke="#40536b" stroke-width="2" stroke-dasharray="4 4"/>'
+  points.forEach((v,i)=>{
+    const dx=[0,0,-14,10][i],dy=[28,-12,-12,-9][i]
+    svg+='<circle cx="'+x(v)+'" cy="'+y(v)+'" r="5" fill="'+colors[i]+'"/><text x="'+(x(v)+dx)+'" y="'+(y(v)+dy)+'" font-weight="bold" fill="'+colors[i]+'">'+labels[i]+'</text>'
+  })
+  document.querySelector('svg').innerHTML=svg
+  const scores=points.slice(1).map(v=>[q[0]*v[0],Math.hypot(q[0]-v[0],v[1]),v[0]/Math.hypot(...v)])
+  const best=scores[0].map((_,j)=>(j===1?Math.min:Math.max)(...scores.map(row=>row[j])))
+  document.querySelector('tbody').innerHTML=scores.map((row,i)=>'<tr><th style="color:'+colors[i+1]+'">'+labels[i+1]+'</th>'+row.map((s,j)=>'<td class="'+(Math.abs(s-best[j])<1e-10?'best':'')+'">'+s.toFixed(4)+'</td>').join('')+'</tr>').join('')
+}
+document.querySelectorAll('input').forEach(input=>input.oninput=render)
+el('reset').onclick=()=>{for(const id of ['lengthB','angle']) el(id).value=el(id).defaultValue; el('norm').checked=false; render()}
+render()
+</script>
+</html>
